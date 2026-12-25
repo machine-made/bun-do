@@ -39,7 +39,7 @@ export async function startServer(
     writeFileSync(join(dataDir, "projects.json"), JSON.stringify(options.projects ?? []));
   }
   const proc = Bun.spawn(["bun", join(ROOT, "server.ts"), "--port=0"], {
-    env: { ...process.env, BUNDO_DATA_DIR: dataDir, ...options.env },
+    env: { ...process.env, BUNDO_DATA_DIR: dataDir, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...options.env },
     stdout: "pipe",
     stderr: "pipe",
   });
