@@ -1,0 +1,15 @@
+# Tool versions for `mise run check`. Browser tests (`BUNDO_E2E=1`) run in CI.
+[tools]
+actionlint = "1.7.12"
+bun = "1.5.0"
+shellcheck = "0.12.0"
+zizmor = "1.33.1"
+
+[tasks.check]
+description = "Install locked dependencies, run tests, and lint workflows"
+run = [
+  "bun install --frozen-lockfile",
+  "bun test",
+  "actionlint",
+  "zizmor --offline --min-severity high .github/workflows",
+]
