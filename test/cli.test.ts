@@ -7,9 +7,15 @@ import { freePort, ROOT } from "./helpers";
 const dataDir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
 const port = freePort();
 
-function cli(...args: string[]): { code: number; out: string } {
-  const res = Bun.spawnSync(["bun", join(ROOT, "cli.ts"), ...args], {
-    env: { ...process.env, BUNDO_DATA_DIR: dataDir },
+function cli(...args: Array<string | Record<string, string>>): { code: number; out: string } {
+  const extraEnv: Record<string, string> = {};
+  const cliArgs: string[] = [];
+  for (const arg of args) {
+    if (typeof arg === "string") cliArgs.push(arg);
+    else Object.assign(extraEnv, arg);
+  }
+  const res = Bun.spawnSync(["bun", join(ROOT, "cli.ts"), ...cliArgs], {
+    env: { ...process.env, BUNDO_DATA_DIR: dataDir, ...extraEnv },
   });
   return { code: res.exitCode, out: res.stdout.toString() + res.stderr.toString() };
 }
@@ -212,6 +218,85 @@ describe("cli", () => {
     } finally {
       busyProc.kill();
       cli("stop");
+    }
+  });
+
+  test("install-skill copies SKILL.md unchanged into the Claude skills folder", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    const home = mkdtempSync(join(tmpdir(), "bun-do-home-"));
+    try {
+      const res = cli("install-skill", { BUNDO_DATA_DIR: dir, HOME: home });
+      expect(res.code).toBe(0);
+      const installed = join(home, ".claude", "skills", "bun-do-api", "SKILL.md");
+      expect(existsSync(installed)).toBe(true);
+      expect(readFileSync(installed, "utf-8")).toBe(readFileSync(join(ROOT, "skill", "SKILL.md"), "utf-8"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("install-skill --openclaw copies SKILL.md unchanged into the OpenClaw skills folder", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    const home = mkdtempSync(join(tmpdir(), "bun-do-home-"));
+    try {
+      const res = cli("install-skill", "--openclaw", { BUNDO_DATA_DIR: dir, HOME: home });
+      expect(res.code).toBe(0);
+      const installed = join(home, ".openclaw", "workspace", "skills", "bun-do-api", "SKILL.md");
+      expect(existsSync(installed)).toBe(true);
+      expect(readFileSync(installed, "utf-8")).toBe(readFileSync(join(ROOT, "skill", "SKILL.md"), "utf-8"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("status with a stale process file reports not running, exits 1 and removes the file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    try {
+      const pidFile = join(dir, "bun-do.pid");
+      writeFileSync(pidFile, "99999999");
+      const res = cli("status", { BUNDO_DATA_DIR: dir });
+      expect(res.code).toBe(1);
+      expect(res.out).toContain("not running");
+      expect(existsSync(pidFile)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("stop with a stale process file reports not running and removes the file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    try {
+      const pidFile = join(dir, "bun-do.pid");
+      writeFileSync(pidFile, "99999999");
+      const res = cli("stop", { BUNDO_DATA_DIR: dir });
+      expect(res.code).toBe(0);
+      expect(res.out).toContain("not running");
+      expect(existsSync(pidFile)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("backups in an empty data folder prints no backups found and exits 0", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    try {
+      const res = cli("backups", { BUNDO_DATA_DIR: dir });
+      expect(res.code).toBe(0);
+      expect(res.out).toContain("no backups found");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("unknown flag exits 1", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    try {
+      const res = cli("--frobnicate", { BUNDO_DATA_DIR: dir });
+      expect(res.code).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
