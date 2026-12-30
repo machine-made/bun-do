@@ -290,11 +290,24 @@ describe("cli", () => {
     }
   });
 
+  test("backups with an empty backups folder prints no backups found and exits 0", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
+    try {
+      mkdirSync(join(dir, "backups"));
+      const res = cli("backups", { BUNDO_DATA_DIR: dir });
+      expect(res.code).toBe(0);
+      expect(res.out).toContain("no backups found");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("unknown flag exits 1", () => {
     const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
     try {
       const res = cli("--frobnicate", { BUNDO_DATA_DIR: dir });
       expect(res.code).toBe(1);
+      expect(res.out).toContain("unknown command: --frobnicate");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
