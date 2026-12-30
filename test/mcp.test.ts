@@ -11,15 +11,32 @@ beforeAll(async () => {
 afterAll(() => server.stop());
 
 /** Send JSON-RPC messages to mcp.ts over stdin and collect one reply per request. */
-async function mcp(messages: object[]): Promise<any[]> {
+async function mcp(messages: Array<object | string>): Promise<any[]> {
   const proc = Bun.spawn(["bun", join(ROOT, "mcp.ts")], {
     env: { ...process.env, BUNDO_PORT: String(server.port) },
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
   });
-  const expected = messages.filter((m) => "id" in m).length;
-  for (const m of messages) proc.stdin.write(JSON.stringify(m) + "\n");
+  const hasId = (m: object | string): boolean => {
+    let value: unknown = m;
+    if (typeof m === "string") {
+      try {
+        value = JSON.parse(m.trim());
+      } catch {
+        return false;
+      }
+    }
+    return typeof value === "object" && value !== null && "id" in (value as Record<string, unknown>);
+  };
+  const expected = messages.filter(hasId).length;
+  for (const m of messages) {
+    if (typeof m === "string") {
+      proc.stdin.write(m.endsWith("\n") ? m : m + "\n");
+    } else {
+      proc.stdin.write(JSON.stringify(m) + "\n");
+    }
+  }
   proc.stdin.flush();
 
   const reader = proc.stdout.getReader();
@@ -156,5 +173,32 @@ describe("mcp server", () => {
     expect(reply.result.isError).toBe(true);
     expect(reply.error).toBeUndefined();
     expect(reply.result.content[0].type).toBe("text");
+  });
+
+  test("tools/call with an unknown tool name returns an isError result", async () => {
+    const [reply] = await mcp([
+      { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "no_such_tool", arguments: {} } },
+    ]);
+    expect(reply.result.isError).toBe(true);
+    expect(reply.error).toBeUndefined();
+    expect(reply.result.content[0].text).toBe("Unknown tool: no_such_tool");
+  });
+
+  test("non-JSON and empty lines are skipped and the next request still replies", async () => {
+    const [reply] = await mcp([
+      "this is not json",
+      "",
+      { jsonrpc: "2.0", id: 8, method: "tools/list" },
+    ]);
+    expect(reply.id).toBe(8);
+    expect(Array.isArray(reply.result.tools)).toBe(true);
+  });
+
+  test("the text of a failed call to the task server contains the HTTP status", async () => {
+    const [reply] = await mcp([
+      { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "update_task", arguments: { id: "no-such-id", done: true } } },
+    ]);
+    expect(reply.result.isError).toBe(true);
+    expect(reply.result.content[0].text).toContain("HTTP 404");
   });
 });
