@@ -25,21 +25,33 @@ export async function startServer(
     emptyFirstRun?: boolean;
   } = {},
 ): Promise<TestServer> {
-  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "bun-do-test-"));
+  const dataDir =
+    options.dataDir ?? mkdtempSync(join(tmpdir(), "bun-do-test-"));
   if (options.emptyFirstRun) {
     // Do not create tasks.json beforehand so server bootstrap runs on empty directory
   } else if (options.rawTasks !== undefined) {
     writeFileSync(join(dataDir, "tasks.json"), options.rawTasks);
   } else if (!existsSync(join(dataDir, "tasks.json"))) {
-    writeFileSync(join(dataDir, "tasks.json"), JSON.stringify(options.tasks ?? []));
+    writeFileSync(
+      join(dataDir, "tasks.json"),
+      JSON.stringify(options.tasks ?? []),
+    );
   }
   if (options.rawProjects !== undefined) {
     writeFileSync(join(dataDir, "projects.json"), options.rawProjects);
   } else if (!existsSync(join(dataDir, "projects.json"))) {
-    writeFileSync(join(dataDir, "projects.json"), JSON.stringify(options.projects ?? []));
+    writeFileSync(
+      join(dataDir, "projects.json"),
+      JSON.stringify(options.projects ?? []),
+    );
   }
   const proc = Bun.spawn(["bun", join(ROOT, "server.ts"), "--port=0"], {
-    env: { ...process.env, BUNDO_DATA_DIR: dataDir, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...options.env },
+    env: {
+      ...process.env,
+      BUNDO_DATA_DIR: dataDir,
+      TZ: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...options.env,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -84,14 +96,24 @@ export async function api(
 ): Promise<{ status: number; body: any }> {
   const res = await fetch(server.base + path, {
     method,
-    headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
-    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    headers: {
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+      ...headers,
+    },
+    body:
+      body === undefined
+        ? undefined
+        : typeof body === "string"
+          ? body
+          : JSON.stringify(body),
   });
   const text = await res.text();
   let parsed: unknown = text;
   try {
     parsed = JSON.parse(text);
-  } catch {}
+  } catch {
+    // Non-JSON bodies stay as the raw text.
+  }
   return { status: res.status, body: parsed };
 }
 
@@ -103,8 +125,14 @@ export function localDate(timeZone: string, offsetDays = 0): string {
 
 /** A free TCP port on 127.0.0.1. */
 export function freePort(): number {
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  const probe = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(),
+  });
   const port = probe.port;
-  probe.stop(true);
+  void probe.stop(true);
+  if (port === undefined)
+    throw new Error("the probe server did not bind a port");
   return port;
 }

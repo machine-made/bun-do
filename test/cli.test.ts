@@ -1,5 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { freePort, ROOT } from "./helpers";
@@ -7,7 +15,10 @@ import { freePort, ROOT } from "./helpers";
 const dataDir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
 const port = freePort();
 
-function cli(...args: Array<string | Record<string, string>>): { code: number; out: string } {
+function cli(...args: Array<string | Record<string, string>>): {
+  code: number;
+  out: string;
+} {
   const extraEnv: Record<string, string> = {};
   const cliArgs: string[] = [];
   for (const arg of args) {
@@ -17,7 +28,10 @@ function cli(...args: Array<string | Record<string, string>>): { code: number; o
   const res = Bun.spawnSync(["bun", join(ROOT, "cli.ts"), ...cliArgs], {
     env: { ...process.env, BUNDO_DATA_DIR: dataDir, ...extraEnv },
   });
-  return { code: res.exitCode, out: res.stdout.toString() + res.stderr.toString() };
+  return {
+    code: res.exitCode,
+    out: res.stdout.toString() + res.stderr.toString(),
+  };
 }
 
 afterAll(() => {
@@ -27,7 +41,11 @@ afterAll(() => {
 
 describe("cli", () => {
   test("--version prints the package version", () => {
-    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
+    const pkg = JSON.parse(
+      readFileSync(join(ROOT, "package.json"), "utf-8"),
+    ) as {
+      version: string;
+    };
     expect(cli("--version").out.trim()).toBe(pkg.version);
   });
 
@@ -50,9 +68,18 @@ describe("cli", () => {
   test("backups command lists backup files without a running server sorted newest first", () => {
     const bdir = join(dataDir, "backups");
     mkdirSync(bdir, { recursive: true });
-    writeFileSync(join(bdir, "tasks-2026-01-02.json"), JSON.stringify([{ id: "1", title: "Task 1" }]));
-    writeFileSync(join(bdir, "projects-2026-01-03.json"), JSON.stringify([{ id: "p1", name: "Proj 1" }]));
-    writeFileSync(join(bdir, "tasks-2026-01-05.json"), JSON.stringify([{ id: "2", title: "Task 2" }]));
+    writeFileSync(
+      join(bdir, "tasks-2026-01-02.json"),
+      JSON.stringify([{ id: "1", title: "Task 1" }]),
+    );
+    writeFileSync(
+      join(bdir, "projects-2026-01-03.json"),
+      JSON.stringify([{ id: "p1", name: "Proj 1" }]),
+    );
+    writeFileSync(
+      join(bdir, "tasks-2026-01-05.json"),
+      JSON.stringify([{ id: "2", title: "Task 2" }]),
+    );
 
     const res = cli("backups");
     expect(res.code).toBe(0);
@@ -67,23 +94,47 @@ describe("cli", () => {
   test("restore command can restore oldest backup even at retention limit", () => {
     const bdir = join(dataDir, "backups");
     mkdirSync(bdir, { recursive: true });
-    writeFileSync(join(dataDir, "tasks.json"), JSON.stringify([{ id: "curr", title: "Current" }]));
-    writeFileSync(join(bdir, "tasks-2026-01-01.json"), JSON.stringify([{ id: "old1", title: "Oldest Task" }]));
-    writeFileSync(join(bdir, "tasks-2026-01-02.json"), JSON.stringify([{ id: "old2", title: "Middle Task" }]));
+    writeFileSync(
+      join(dataDir, "tasks.json"),
+      JSON.stringify([{ id: "curr", title: "Current" }]),
+    );
+    writeFileSync(
+      join(bdir, "tasks-2026-01-01.json"),
+      JSON.stringify([{ id: "old1", title: "Oldest Task" }]),
+    );
+    writeFileSync(
+      join(bdir, "tasks-2026-01-02.json"),
+      JSON.stringify([{ id: "old2", title: "Middle Task" }]),
+    );
 
     // Run restore with BUNDO_BACKUP_KEEP=2 restoring the oldest file
-    const res = Bun.spawnSync(["bun", join(ROOT, "cli.ts"), "restore", "tasks-2026-01-01.json"], {
-      env: { ...process.env, BUNDO_DATA_DIR: dataDir, BUNDO_BACKUP_KEEP: "2" },
-    });
+    const res = Bun.spawnSync(
+      ["bun", join(ROOT, "cli.ts"), "restore", "tasks-2026-01-01.json"],
+      {
+        env: {
+          ...process.env,
+          BUNDO_DATA_DIR: dataDir,
+          BUNDO_BACKUP_KEEP: "2",
+        },
+      },
+    );
     expect(res.exitCode).toBe(0);
-    expect(readFileSync(join(dataDir, "tasks.json"), "utf-8")).toContain("Oldest Task");
+    expect(readFileSync(join(dataDir, "tasks.json"), "utf-8")).toContain(
+      "Oldest Task",
+    );
   });
 
   test("restore command without running server restores on files and saves before-restore copy", () => {
     const bdir = join(dataDir, "backups");
     mkdirSync(bdir, { recursive: true });
-    writeFileSync(join(dataDir, "tasks.json"), JSON.stringify([{ id: "init", title: "Initial Task" }]));
-    writeFileSync(join(bdir, "tasks-2026-01-08.json"), JSON.stringify([{ id: "restored", title: "Restored Offline" }]));
+    writeFileSync(
+      join(dataDir, "tasks.json"),
+      JSON.stringify([{ id: "init", title: "Initial Task" }]),
+    );
+    writeFileSync(
+      join(bdir, "tasks-2026-01-08.json"),
+      JSON.stringify([{ id: "restored", title: "Restored Offline" }]),
+    );
 
     const res = cli("restore", "tasks-2026-01-08.json");
     expect(res.code).toBe(0);
@@ -119,14 +170,19 @@ describe("cli", () => {
     try {
       const bdir = join(dataDir, "backups");
       mkdirSync(bdir, { recursive: true });
-      writeFileSync(join(bdir, "tasks-2026-01-09.json"), JSON.stringify([{ id: "api-task", title: "Via API Restore" }]));
+      writeFileSync(
+        join(bdir, "tasks-2026-01-09.json"),
+        JSON.stringify([{ id: "api-task", title: "Via API Restore" }]),
+      );
 
       const res = cli("restore", "tasks-2026-01-09.json", `--port=${sPort}`);
       expect(res.code).toBe(0);
       expect(res.out).toContain("restored tasks-2026-01-09.json");
 
       const fetchRes = await fetch(`http://127.0.0.1:${sPort}/api/tasks`);
-      const body = (await fetchRes.json()) as { tasks: Array<{ title: string }> };
+      const body = (await fetchRes.json()) as {
+        tasks: Array<{ title: string }>;
+      };
       expect(body.tasks.map((t) => t.title)).toContain("Via API Restore");
     } finally {
       cli("stop");
@@ -187,7 +243,9 @@ describe("cli", () => {
       const running = cli("status", `--port=${sPort}`);
       expect(running.code).toBe(0);
       expect(running.out).toContain("running (pid");
-      const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8")) as { version: string };
+      const pkg = JSON.parse(
+        readFileSync(join(ROOT, "package.json"), "utf-8"),
+      ) as { version: string };
       expect(running.out).toContain(pkg.version);
       expect(running.out).toContain(dataDir);
       expect(running.out).toContain(String(sPort));
@@ -208,7 +266,9 @@ describe("cli", () => {
       try {
         const r = await fetch(`http://127.0.0.1:${busyPort}`);
         if (r.ok) break;
-      } catch {}
+      } catch {
+        // The busy port is not accepting connections yet.
+      }
       await Bun.sleep(50);
     }
     try {
@@ -227,9 +287,17 @@ describe("cli", () => {
     try {
       const res = cli("install-skill", { BUNDO_DATA_DIR: dir, HOME: home });
       expect(res.code).toBe(0);
-      const installed = join(home, ".claude", "skills", "bun-do-api", "SKILL.md");
+      const installed = join(
+        home,
+        ".claude",
+        "skills",
+        "bun-do-api",
+        "SKILL.md",
+      );
       expect(existsSync(installed)).toBe(true);
-      expect(readFileSync(installed, "utf-8")).toBe(readFileSync(join(ROOT, "skill", "SKILL.md"), "utf-8"));
+      expect(readFileSync(installed, "utf-8")).toBe(
+        readFileSync(join(ROOT, "skill", "SKILL.md"), "utf-8"),
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
       rmSync(home, { recursive: true, force: true });
@@ -240,11 +308,23 @@ describe("cli", () => {
     const dir = mkdtempSync(join(tmpdir(), "bun-do-cli-"));
     const home = mkdtempSync(join(tmpdir(), "bun-do-home-"));
     try {
-      const res = cli("install-skill", "--openclaw", { BUNDO_DATA_DIR: dir, HOME: home });
+      const res = cli("install-skill", "--openclaw", {
+        BUNDO_DATA_DIR: dir,
+        HOME: home,
+      });
       expect(res.code).toBe(0);
-      const installed = join(home, ".openclaw", "workspace", "skills", "bun-do-api", "SKILL.md");
+      const installed = join(
+        home,
+        ".openclaw",
+        "workspace",
+        "skills",
+        "bun-do-api",
+        "SKILL.md",
+      );
       expect(existsSync(installed)).toBe(true);
-      expect(readFileSync(installed, "utf-8")).toBe(readFileSync(join(ROOT, "skill", "SKILL.md"), "utf-8"));
+      expect(readFileSync(installed, "utf-8")).toBe(
+        readFileSync(join(ROOT, "skill", "SKILL.md"), "utf-8"),
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
       rmSync(home, { recursive: true, force: true });

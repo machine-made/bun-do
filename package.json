@@ -1,6 +1,7 @@
 {
+  "packageManager": "bun@latest",
   "name": "@machine-made/bun-do",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Local-first todo app for humans and AI agents — REST API, MCP server, Claude/OpenClaw skill. Bun + Alpine.js.",
   "type": "module",
   "bin": {
@@ -53,7 +54,7 @@
   },
   "homepage": "https://github.com/machine-made/bun-do#readme",
   "engines": {
-    "bun": ">=1.0.0"
+    "bun": ">=1.5.0"
   },
   "devDependencies": {
     "axe-core": "4.13.0",

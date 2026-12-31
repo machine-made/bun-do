@@ -6,11 +6,22 @@ import { createInterface } from "readline";
 import { readFileSync } from "fs";
 import { join } from "path";
 
-const pkg = JSON.parse(readFileSync(join(import.meta.dir, "package.json"), "utf-8"));
+function packageVersion(): string {
+  const pkg = JSON.parse(
+    readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
+  ) as { version: string };
+  return pkg.version;
+}
+
+const VERSION = packageVersion();
 // 127.0.0.1, not localhost: the server listens on IPv4 loopback only, and localhost can resolve to ::1.
 const BASE = `http://127.0.0.1:${process.env.BUNDO_PORT || 8000}`;
 
-async function api(method: string, path: string, body?: unknown): Promise<unknown> {
+async function api(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<unknown> {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: body ? { "Content-Type": "application/json" } : {},
@@ -18,7 +29,9 @@ async function api(method: string, path: string, body?: unknown): Promise<unknow
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`${method} ${path} → HTTP ${res.status}${text ? ": " + text : ""}`);
+    throw new Error(
+      `${method} ${path} → HTTP ${res.status}${text ? ": " + text : ""}`,
+    );
   }
   return res.json();
 }
@@ -47,11 +60,15 @@ const TOOLS = [
       type: "object",
       properties: {
         title: { type: "string", description: "Task title (required)" },
-        date: { type: "string", description: "Due date YYYY-MM-DD (default: today)" },
+        date: {
+          type: "string",
+          description: "Due date YYYY-MM-DD (default: today)",
+        },
         priority: {
           type: "string",
           enum: ["P0", "P1", "P2", "P3"],
-          description: "Priority — P0 critical, P1 high, P2 normal, P3 backlog (default: P2)",
+          description:
+            "Priority — P0 critical, P1 high, P2 normal, P3 backlog (default: P2)",
         },
         type: {
           type: "string",
@@ -62,7 +79,10 @@ const TOOLS = [
         tags: {
           description:
             "Tags as an array of strings, or one comma-separated string. Each tag is trimmed, a leading # is removed, lower-cased, whitespace runs become -, and only letters, digits, - and _ are kept. At most 32 characters, at most 10 per task, duplicates dropped (first wins).",
-          anyOf: [{ type: "array", items: { type: "string" } }, { type: "string" }],
+          anyOf: [
+            { type: "array", items: { type: "string" } },
+            { type: "string" },
+          ],
         },
         recurrence: {
           description:
@@ -72,17 +92,36 @@ const TOOLS = [
             {
               type: "object",
               properties: {
-                type: { type: "string", enum: ["daily", "weekdays", "weekly", "monthly", "yearly"] },
-                interval: { type: "number", description: "Repeat every N days, weeks, months or years (1-99, default 1)" },
-                dow: { type: "number", description: "Weekday for weekly, 0 = Monday .. 6 = Sunday" },
-                day: { type: "number", description: "Day of month for monthly or yearly, 1-31" },
-                month: { type: "number", description: "Month for yearly, 1-12" },
+                type: {
+                  type: "string",
+                  enum: ["daily", "weekdays", "weekly", "monthly", "yearly"],
+                },
+                interval: {
+                  type: "number",
+                  description:
+                    "Repeat every N days, weeks, months or years (1-99, default 1)",
+                },
+                dow: {
+                  type: "number",
+                  description: "Weekday for weekly, 0 = Monday .. 6 = Sunday",
+                },
+                day: {
+                  type: "number",
+                  description: "Day of month for monthly or yearly, 1-31",
+                },
+                month: {
+                  type: "number",
+                  description: "Month for yearly, 1-12",
+                },
               },
               required: ["type"],
             },
           ],
         },
-        amount: { type: "string", description: "Payment amount, stored as text" },
+        amount: {
+          type: "string",
+          description: "Payment amount, stored as text",
+        },
         currency: {
           type: "string",
           enum: ["CHF", "USD", "EUR", "BRL"],
@@ -94,7 +133,8 @@ const TOOLS = [
   },
   {
     name: "update_task",
-    description: "Update an existing task. Only send the fields you want to change.",
+    description:
+      "Update an existing task. Only send the fields you want to change.",
     inputSchema: {
       type: "object",
       properties: {
@@ -102,13 +142,19 @@ const TOOLS = [
         title: { type: "string" },
         date: { type: "string", description: "YYYY-MM-DD" },
         priority: { type: "string", enum: ["P0", "P1", "P2", "P3"] },
-        type: { type: "string", enum: ["task", "deadline", "reminder", "payment"] },
+        type: {
+          type: "string",
+          enum: ["task", "deadline", "reminder", "payment"],
+        },
         done: { type: "boolean", description: "Mark task done or not done" },
         notes: { type: "string" },
         tags: {
           description:
             "Replaces the tag list. An array of strings, or one comma-separated string. Same normalisation as add_task.",
-          anyOf: [{ type: "array", items: { type: "string" } }, { type: "string" }],
+          anyOf: [
+            { type: "array", items: { type: "string" } },
+            { type: "string" },
+          ],
         },
         recurrence: {
           description:
@@ -118,8 +164,15 @@ const TOOLS = [
             {
               type: "object",
               properties: {
-                type: { type: "string", enum: ["daily", "weekdays", "weekly", "monthly", "yearly"] },
-                interval: { type: "number", description: "Repeat every N days, weeks, months or years (1-99)" },
+                type: {
+                  type: "string",
+                  enum: ["daily", "weekdays", "weekly", "monthly", "yearly"],
+                },
+                interval: {
+                  type: "number",
+                  description:
+                    "Repeat every N days, weeks, months or years (1-99)",
+                },
                 dow: { type: "number" },
                 day: { type: "number" },
                 month: { type: "number" },
@@ -128,7 +181,10 @@ const TOOLS = [
             },
           ],
         },
-        amount: { type: "string", description: "Payment amount, stored as text" },
+        amount: {
+          type: "string",
+          description: "Payment amount, stored as text",
+        },
         currency: { type: "string", enum: ["CHF", "USD", "EUR", "BRL"] },
       },
       required: ["id"],
@@ -147,7 +203,8 @@ const TOOLS = [
   },
   {
     name: "list_projects",
-    description: "List all projects from bun-do, including their progress log entries.",
+    description:
+      "List all projects from bun-do, including their progress log entries.",
     inputSchema: { type: "object", properties: {}, required: [] },
   },
   {
@@ -166,29 +223,44 @@ const TOOLS = [
 
 async function handleCall(
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
 ): Promise<string> {
   switch (name) {
     case "list_tasks": {
-      const tag = typeof args.tag === "string" && args.tag !== "" ? `?tag=${encodeURIComponent(args.tag)}` : "";
+      const tag =
+        typeof args.tag === "string" && args.tag !== ""
+          ? `?tag=${encodeURIComponent(args.tag)}`
+          : "";
       return JSON.stringify(await api("GET", `/api/tasks${tag}`), null, 2);
     }
     case "add_task":
       return JSON.stringify(await api("POST", "/api/tasks", args), null, 2);
     case "update_task": {
       const { id, ...fields } = args;
-      return JSON.stringify(await api("PUT", `/api/tasks/${id}`, fields), null, 2);
+      return JSON.stringify(
+        await api("PUT", `/api/tasks/${String(id)}`, fields),
+        null,
+        2,
+      );
     }
     case "delete_task":
-      return JSON.stringify(await api("DELETE", `/api/tasks/${args.id}`), null, 2);
+      return JSON.stringify(
+        await api("DELETE", `/api/tasks/${String(args.id)}`),
+        null,
+        2,
+      );
     case "list_projects":
       return JSON.stringify(await api("GET", "/api/projects"), null, 2);
     case "add_project_entry": {
       const { project_id, ...fields } = args;
       return JSON.stringify(
-        await api("POST", `/api/projects/${project_id}/entries`, fields),
+        await api(
+          "POST",
+          `/api/projects/${String(project_id)}/entries`,
+          fields,
+        ),
         null,
-        2
+        2,
       );
     }
     default:
@@ -206,9 +278,23 @@ for await (const line of rl) {
   const trimmed = line.trim();
   if (!trimmed) continue;
 
-  let msg: { jsonrpc: string; id?: number | string; method: string; params?: unknown };
+  let msg: {
+    jsonrpc: string;
+    id?: unknown;
+    method?: unknown;
+    params?: unknown;
+  };
   try {
-    msg = JSON.parse(trimmed);
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== "object") {
+      continue;
+    }
+    msg = parsed as {
+      jsonrpc: string;
+      id?: unknown;
+      method?: unknown;
+      params?: unknown;
+    };
   } catch {
     continue;
   }
@@ -222,7 +308,7 @@ for await (const line of rl) {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "bun-do", version: pkg.version },
+        serverInfo: { name: "bun-do", version: VERSION },
       },
     });
   } else if (method === "notifications/initialized") {
@@ -238,7 +324,11 @@ for await (const line of rl) {
         arguments?: Record<string, unknown>;
       };
       const text = await handleCall(name, args);
-      send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      send({
+        jsonrpc: "2.0",
+        id,
+        result: { content: [{ type: "text", text }] },
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       send({
@@ -251,7 +341,7 @@ for await (const line of rl) {
     send({
       jsonrpc: "2.0",
       id,
-      error: { code: -32601, message: `Method not found: ${method}` },
+      error: { code: -32601, message: `Method not found: ${String(method)}` },
     });
   }
 }

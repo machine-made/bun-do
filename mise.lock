@@ -76,7 +76,7 @@ provenance = "github-attestations"
 [[tools.bun]]
 version = "1.5.0"
 backend = "core:bun"
-specifiers = ["1.5.0"]
+specifiers = ["latest"]
 
 [tools.bun."platforms.linux-arm64"]
 checksum = "sha256:24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159"
