@@ -27,7 +27,11 @@ async function mcp(messages: Array<object | string>): Promise<any[]> {
         return false;
       }
     }
-    return typeof value === "object" && value !== null && "id" in (value as Record<string, unknown>);
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      "id" in (value as Record<string, unknown>)
+    );
   };
   const expected = messages.filter(hasId).length;
   for (const m of messages) {
@@ -43,17 +47,25 @@ async function mcp(messages: Array<object | string>): Promise<any[]> {
   const decoder = new TextDecoder();
   let text = "";
   const deadline = Date.now() + 10_000;
-  while (text.split("\n").filter(Boolean).length < expected && Date.now() < deadline) {
+  while (
+    text.split("\n").filter(Boolean).length < expected &&
+    Date.now() < deadline
+  ) {
     const { value, done } = await reader.read();
     if (done) break;
     text += decoder.decode(value);
   }
   proc.kill();
-  const replies = text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const replies = text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
   if (replies.length < expected) {
     // Say what came back, so a missing reply can be traced to a crash or a slow server.
     const stderr = await new Response(proc.stderr).text();
-    throw new Error(`mcp.ts sent ${replies.length} of ${expected} replies; stdout: ${text.slice(0, 500)}; stderr: ${stderr.slice(0, 2000)}`);
+    throw new Error(
+      `mcp.ts sent ${replies.length} of ${expected} replies; stdout: ${text.slice(0, 500)}; stderr: ${stderr.slice(0, 2000)}`,
+    );
   }
   return replies;
 }
@@ -64,13 +76,25 @@ describe("mcp server", () => {
       { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
       { jsonrpc: "2.0", method: "notifications/initialized" },
       { jsonrpc: "2.0", id: 2, method: "tools/list" },
-      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "add_task", arguments: { title: "From MCP" } } },
-      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_tasks", arguments: {} } },
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "add_task", arguments: { title: "From MCP" } },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "list_tasks", arguments: {} },
+      },
     ]);
     const byId = (id: number) => replies.find((r) => r.id === id);
 
     expect(byId(1).result.serverInfo.name).toBe("bun-do");
-    expect(byId(2).result.tools.map((t: { name: string }) => t.name)).toContain("add_task");
+    expect(byId(2).result.tools.map((t: { name: string }) => t.name)).toContain(
+      "add_task",
+    );
     expect(JSON.parse(byId(3).result.content[0].text).title).toBe("From MCP");
     const listed = JSON.parse(byId(4).result.content[0].text).tasks;
     expect(listed.map((t: { title: string }) => t.title)).toContain("From MCP");
@@ -99,13 +123,22 @@ describe("mcp server", () => {
           },
         },
       },
-      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_tasks", arguments: { tag: "#AGENT" } } },
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "list_tasks", arguments: { tag: "#AGENT" } },
+      },
     ]);
     const byId = (id: number) => replies.find((r) => r.id === id);
     const tools = byId(1).result.tools;
     const addTool = tools.find((t: { name: string }) => t.name === "add_task");
-    const updateTool = tools.find((t: { name: string }) => t.name === "update_task");
-    const listTool = tools.find((t: { name: string }) => t.name === "list_tasks");
+    const updateTool = tools.find(
+      (t: { name: string }) => t.name === "update_task",
+    );
+    const listTool = tools.find(
+      (t: { name: string }) => t.name === "list_tasks",
+    );
     for (const field of ["tags", "recurrence", "amount", "currency"]) {
       expect(addTool.inputSchema.properties[field]).toBeDefined();
       expect(updateTool.inputSchema.properties[field]).toBeDefined();
@@ -119,7 +152,9 @@ describe("mcp server", () => {
     expect(added.recurrence).toEqual({ type: "weekly", dow: 0 });
 
     const listed = JSON.parse(byId(3).result.content[0].text).tasks;
-    expect(listed.every((t: { tags: string[] }) => t.tags.includes("agent"))).toBe(true);
+    expect(
+      listed.every((t: { tags: string[] }) => t.tags.includes("agent")),
+    ).toBe(true);
     expect(listed.map((t: { id: string }) => t.id)).toContain(added.id);
 
     const updated = await mcp([
@@ -127,10 +162,16 @@ describe("mcp server", () => {
         jsonrpc: "2.0",
         id: 6,
         method: "tools/call",
-        params: { name: "update_task", arguments: { id: added.id, tags: "home, work" } },
+        params: {
+          name: "update_task",
+          arguments: { id: added.id, tags: "home, work" },
+        },
       },
     ]);
-    expect(JSON.parse(updated[0].result.content[0].text).tags).toEqual(["home", "work"]);
+    expect(JSON.parse(updated[0].result.content[0].text).tags).toEqual([
+      "home",
+      "work",
+    ]);
   });
 
   test("recurrence accepts the new types and interval", async () => {
@@ -140,7 +181,13 @@ describe("mcp server", () => {
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "add_task", arguments: { title: "Weekday task", recurrence: { type: "weekdays" } } },
+        params: {
+          name: "add_task",
+          arguments: {
+            title: "Weekday task",
+            recurrence: { type: "weekdays" },
+          },
+        },
       },
       {
         jsonrpc: "2.0",
@@ -148,7 +195,11 @@ describe("mcp server", () => {
         method: "tools/call",
         params: {
           name: "add_task",
-          arguments: { title: "Biweekly task", date: "2026-10-07", recurrence: { type: "weekly", interval: 2 } },
+          arguments: {
+            title: "Biweekly task",
+            date: "2026-10-07",
+            recurrence: { type: "weekly", interval: 2 },
+          },
         },
       },
     ]);
@@ -156,19 +207,41 @@ describe("mcp server", () => {
     const tools = byId(1).result.tools;
     for (const name of ["add_task", "update_task"]) {
       const tool = tools.find((t: { name: string }) => t.name === name);
-      const schema = tool.inputSchema.properties.recurrence.anyOf.find((s: { type: string }) => s.type === "object");
-      expect(schema.properties.type.enum).toEqual(["daily", "weekdays", "weekly", "monthly", "yearly"]);
+      const schema = tool.inputSchema.properties.recurrence.anyOf.find(
+        (s: { type: string }) => s.type === "object",
+      );
+      expect(schema.properties.type.enum).toEqual([
+        "daily",
+        "weekdays",
+        "weekly",
+        "monthly",
+        "yearly",
+      ]);
       expect(schema.properties.interval).toBeDefined();
     }
 
-    expect(JSON.parse(byId(2).result.content[0].text).recurrence).toEqual({ type: "weekdays" });
+    expect(JSON.parse(byId(2).result.content[0].text).recurrence).toEqual({
+      type: "weekdays",
+    });
     // A weekly rule without dow takes it from the task's date (2026-10-07 is a Wednesday, dow 2).
-    expect(JSON.parse(byId(3).result.content[0].text).recurrence).toEqual({ type: "weekly", dow: 2, interval: 2 });
+    expect(JSON.parse(byId(3).result.content[0].text).recurrence).toEqual({
+      type: "weekly",
+      dow: 2,
+      interval: 2,
+    });
   });
 
   test("a failed tool call is a result with isError, not a JSON-RPC error", async () => {
     const [reply] = await mcp([
-      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "update_task", arguments: { id: "no-such-id", done: true } } },
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "update_task",
+          arguments: { id: "no-such-id", done: true },
+        },
+      },
     ]);
     expect(reply.result.isError).toBe(true);
     expect(reply.error).toBeUndefined();
@@ -177,7 +250,12 @@ describe("mcp server", () => {
 
   test("tools/call with an unknown tool name returns an isError result", async () => {
     const [reply] = await mcp([
-      { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "no_such_tool", arguments: {} } },
+      {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "no_such_tool", arguments: {} },
+      },
     ]);
     expect(reply.result.isError).toBe(true);
     expect(reply.error).toBeUndefined();
@@ -196,7 +274,15 @@ describe("mcp server", () => {
 
   test("the text of a failed call to the task server contains the HTTP status", async () => {
     const [reply] = await mcp([
-      { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "update_task", arguments: { id: "no-such-id", done: true } } },
+      {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name: "update_task",
+          arguments: { id: "no-such-id", done: true },
+        },
+      },
     ]);
     expect(reply.result.isError).toBe(true);
     expect(reply.result.content[0].text).toContain("HTTP 404");

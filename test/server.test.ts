@@ -22,7 +22,9 @@ afterAll(() => server.stop());
 
 describe("tasks", () => {
   test("create fills defaults and lists the task", async () => {
-    const created = await api(server, "POST", "/api/tasks", { title: "  Buy milk  " });
+    const created = await api(server, "POST", "/api/tasks", {
+      title: "  Buy milk  ",
+    });
     expect(created.status).toBe(200);
     expect(created.body).toMatchObject({
       title: "Buy milk",
@@ -35,7 +37,9 @@ describe("tasks", () => {
     });
 
     const list = await api(server, "GET", "/api/tasks");
-    expect(list.body.tasks.map((t: { id: string }) => t.id)).toContain(created.body.id);
+    expect(list.body.tasks.map((t: { id: string }) => t.id)).toContain(
+      created.body.id,
+    );
   });
 
   test("create rejects unknown values and keeps safe defaults", async () => {
@@ -59,18 +63,35 @@ describe("tasks", () => {
       priority: "P1",
       notes: "draft",
     });
-    const updated = await api(server, "PUT", `/api/tasks/${task.id}`, { priority: "P0" });
-    expect(updated.body).toMatchObject({ title: "Report", priority: "P0", notes: "draft" });
+    const updated = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      priority: "P0",
+    });
+    expect(updated.body).toMatchObject({
+      title: "Report",
+      priority: "P0",
+      notes: "draft",
+    });
 
-    const ignored = await api(server, "PUT", `/api/tasks/${task.id}`, { priority: "urgent" });
+    const ignored = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      priority: "urgent",
+    });
     expect(ignored.body.priority).toBe("P0");
   });
 
   test("delete removes the task and a second delete is 404", async () => {
-    const { body: task } = await api(server, "POST", "/api/tasks", { title: "Temp" });
-    expect((await api(server, "DELETE", `/api/tasks/${task.id}`)).status).toBe(200);
-    expect((await api(server, "DELETE", `/api/tasks/${task.id}`)).status).toBe(404);
-    expect((await api(server, "PUT", `/api/tasks/${task.id}`, { done: true })).status).toBe(404);
+    const { body: task } = await api(server, "POST", "/api/tasks", {
+      title: "Temp",
+    });
+    expect((await api(server, "DELETE", `/api/tasks/${task.id}`)).status).toBe(
+      200,
+    );
+    expect((await api(server, "DELETE", `/api/tasks/${task.id}`)).status).toBe(
+      404,
+    );
+    expect(
+      (await api(server, "PUT", `/api/tasks/${task.id}`, { done: true }))
+        .status,
+    ).toBe(404);
   });
 
   test("invalid JSON is a 400", async () => {
@@ -80,30 +101,46 @@ describe("tasks", () => {
   });
 
   test("reorder needs a string array", async () => {
-    expect((await api(server, "POST", "/api/tasks/reorder", { ids: [1, 2] })).status).toBe(400);
+    expect(
+      (await api(server, "POST", "/api/tasks/reorder", { ids: [1, 2] })).status,
+    ).toBe(400);
     const { body: a } = await api(server, "POST", "/api/tasks", { title: "A" });
     const { body: b } = await api(server, "POST", "/api/tasks", { title: "B" });
-    expect((await api(server, "POST", "/api/tasks/reorder", { ids: [b.id, a.id] })).status).toBe(200);
+    expect(
+      (await api(server, "POST", "/api/tasks/reorder", { ids: [b.id, a.id] }))
+        .status,
+    ).toBe(200);
     const list = await api(server, "GET", "/api/tasks");
-    const order = (id: string) => list.body.tasks.find((t: { id: string }) => t.id === id).sort_order;
+    const order = (id: string) =>
+      list.body.tasks.find((t: { id: string }) => t.id === id).sort_order;
     expect(order(b.id)).toBe(0);
     expect(order(a.id)).toBe(1);
   });
 
   test("clear-done removes only finished tasks", async () => {
-    const { body: done } = await api(server, "POST", "/api/tasks", { title: "Finished" });
-    const { body: open } = await api(server, "POST", "/api/tasks", { title: "Open" });
+    const { body: done } = await api(server, "POST", "/api/tasks", {
+      title: "Finished",
+    });
+    const { body: open } = await api(server, "POST", "/api/tasks", {
+      title: "Open",
+    });
     await api(server, "PUT", `/api/tasks/${done.id}`, { done: true });
     const res = await api(server, "POST", "/api/tasks/clear-done");
     expect(res.body.cleared).toBeGreaterThanOrEqual(1);
-    const ids = (await api(server, "GET", "/api/tasks")).body.tasks.map((t: { id: string }) => t.id);
+    const ids = (await api(server, "GET", "/api/tasks")).body.tasks.map(
+      (t: { id: string }) => t.id,
+    );
     expect(ids).toContain(open.id);
     expect(ids).not.toContain(done.id);
   });
 
   test("tasks persist to tasks.json", async () => {
-    const { body: task } = await api(server, "POST", "/api/tasks", { title: "Saved on disk" });
-    const onDisk = JSON.parse(readFileSync(join(server.dataDir, "tasks.json"), "utf-8"));
+    const { body: task } = await api(server, "POST", "/api/tasks", {
+      title: "Saved on disk",
+    });
+    const onDisk = JSON.parse(
+      readFileSync(join(server.dataDir, "tasks.json"), "utf-8"),
+    );
     expect(onDisk.map((t: { id: string }) => t.id)).toContain(task.id);
   });
 });
@@ -113,7 +150,10 @@ describe("recurrence", () => {
     const { body: task } = await api(server, "POST", "/api/tasks", body);
     await api(server, "PUT", `/api/tasks/${task.id}`, { done: true });
     const list = (await api(server, "GET", "/api/tasks")).body.tasks;
-    return list.find((t: { id: string; title: string; done: boolean }) => t.title === body.title && !t.done);
+    return list.find(
+      (t: { id: string; title: string; done: boolean }) =>
+        t.title === body.title && !t.done,
+    );
   }
 
   test("monthly on the 31st clamps to the end of a short month", async () => {
@@ -151,13 +191,19 @@ describe("recurrence", () => {
       date: "2026-03-02",
       recurrence: { type: "weekly", dow: 0 },
     });
-    await api(server, "POST", `/api/tasks/${task.id}/subtasks`, { title: "Step" });
-    const sub = (await api(server, "GET", "/api/tasks")).body.tasks.find((t: { id: string }) => t.id === task.id)
-      .subtasks[0];
-    await api(server, "PUT", `/api/tasks/${task.id}/subtasks/${sub.id}`, { done: true });
+    await api(server, "POST", `/api/tasks/${task.id}/subtasks`, {
+      title: "Step",
+    });
+    const sub = (await api(server, "GET", "/api/tasks")).body.tasks.find(
+      (t: { id: string }) => t.id === task.id,
+    ).subtasks[0];
+    await api(server, "PUT", `/api/tasks/${task.id}/subtasks/${sub.id}`, {
+      done: true,
+    });
     await api(server, "PUT", `/api/tasks/${task.id}`, { done: true });
     const next = (await api(server, "GET", "/api/tasks")).body.tasks.find(
-      (t: { title: string; done: boolean }) => t.title === "Checklist" && !t.done,
+      (t: { title: string; done: boolean }) =>
+        t.title === "Checklist" && !t.done,
     );
     expect(next.subtasks).toHaveLength(1);
     expect(next.subtasks[0].done).toBe(false);
@@ -181,7 +227,11 @@ describe("recurrence", () => {
       ["2026-10-11", "2026-10-12"],
       ["2026-10-12", "2026-10-13"],
     ]) {
-      const next = await completeAndFindNext({ title: `Standup ${date}`, date, recurrence: { type: "weekdays" } });
+      const next = await completeAndFindNext({
+        title: `Standup ${date}`,
+        date,
+        recurrence: { type: "weekdays" },
+      });
       expect(next.date).toBe(want);
     }
   });
@@ -223,7 +273,12 @@ describe("recurrence", () => {
       recurrence: { type: "yearly", month: 2, day: 29, interval: 2 },
     });
     expect(next.date).toBe("2030-02-28");
-    expect(next.recurrence).toEqual({ type: "yearly", month: 2, day: 29, interval: 2 });
+    expect(next.recurrence).toEqual({
+      type: "yearly",
+      month: 2,
+      day: 29,
+      interval: 2,
+    });
   });
 
   test("a rule without its anchor takes it from the task's date", async () => {
@@ -249,8 +304,14 @@ describe("recurrence", () => {
     });
     expect(weekly.recurrence).toEqual({ type: "weekly", dow: 2 });
 
-    const updated = await api(server, "PUT", `/api/tasks/${monthly.id}`, { recurrence: { type: "yearly" } });
-    expect(updated.body.recurrence).toEqual({ type: "yearly", month: 1, day: 31 });
+    const updated = await api(server, "PUT", `/api/tasks/${monthly.id}`, {
+      recurrence: { type: "yearly" },
+    });
+    expect(updated.body.recurrence).toEqual({
+      type: "yearly",
+      month: 1,
+      day: 31,
+    });
   });
 
   test("the anchored monthly rule does not drift after a short month", async () => {
@@ -261,13 +322,15 @@ describe("recurrence", () => {
     });
     await api(server, "PUT", `/api/tasks/${task.id}`, { done: true });
     const feb = (await api(server, "GET", "/api/tasks")).body.tasks.find(
-      (t: { title: string; done: boolean }) => t.title === "No drift" && !t.done,
+      (t: { title: string; done: boolean }) =>
+        t.title === "No drift" && !t.done,
     );
     expect(feb.date).toBe("2026-02-28");
     expect(feb.recurrence).toEqual({ type: "monthly", day: 31 });
     await api(server, "PUT", `/api/tasks/${feb.id}`, { done: true });
     const mar = (await api(server, "GET", "/api/tasks")).body.tasks.find(
-      (t: { title: string; done: boolean }) => t.title === "No drift" && !t.done,
+      (t: { title: string; done: boolean }) =>
+        t.title === "No drift" && !t.done,
     );
     expect(mar.date).toBe("2026-03-31");
   });
@@ -284,13 +347,19 @@ describe("recurrence", () => {
       [{ type: "weekdays", interval: 2 }, "interval", "1"],
     ];
     for (const [rule, field, allowed] of cases) {
-      const res = await api(server, "POST", "/api/tasks", { title: "Bad", recurrence: rule });
+      const res = await api(server, "POST", "/api/tasks", {
+        title: "Bad",
+        recurrence: rule,
+      });
       expect(res.status).toBe(400);
       expect(res.body.detail).toContain(`recurrence.${field}`);
       expect(res.body.detail).toContain(allowed);
     }
 
-    const { body: task } = await api(server, "POST", "/api/tasks", { title: "Victim", notes: "keep me" });
+    const { body: task } = await api(server, "POST", "/api/tasks", {
+      title: "Victim",
+      notes: "keep me",
+    });
     const res = await api(server, "PUT", `/api/tasks/${task.id}`, {
       notes: "must not be saved",
       recurrence: { type: "daily", interval: 0 },
@@ -302,7 +371,9 @@ describe("recurrence", () => {
     );
     expect(fresh.notes).toBe("keep me");
 
-    const cleared = await api(server, "PUT", `/api/tasks/${task.id}`, { recurrence: null });
+    const cleared = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      recurrence: null,
+    });
     expect(cleared.status).toBe(200);
     expect(cleared.body.recurrence).toBeNull();
   });
@@ -315,25 +386,47 @@ describe("recurrence", () => {
     });
     expect(task.recurrence).toEqual({ type: "weekly", dow: 2 });
 
-    const renamed = await api(server, "PUT", `/api/tasks/${task.id}`, { title: "Renamed" });
+    const renamed = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      title: "Renamed",
+    });
     expect(renamed.body.recurrence).toEqual({ type: "weekly", dow: 2 });
   });
-
 });
 
 describe("recurrence loading", () => {
   test("an invalid stored rule loads as null and the file still loads", async () => {
     const seeded = await startServer({
       tasks: [
-        { id: "bad-type", title: "Bad type", date: "2026-01-31", recurrence: { type: "hourly" } },
-        { id: "bad-day", title: "Bad day", date: "2026-01-31", recurrence: { type: "monthly", day: 32 } },
-        { id: "bad-shape", title: "Not an object", date: "2026-01-31", recurrence: "weekly" },
-        { id: "old", title: "Old monthly", date: "2026-01-31", recurrence: { type: "monthly", day: 31 } },
+        {
+          id: "bad-type",
+          title: "Bad type",
+          date: "2026-01-31",
+          recurrence: { type: "hourly" },
+        },
+        {
+          id: "bad-day",
+          title: "Bad day",
+          date: "2026-01-31",
+          recurrence: { type: "monthly", day: 32 },
+        },
+        {
+          id: "bad-shape",
+          title: "Not an object",
+          date: "2026-01-31",
+          recurrence: "weekly",
+        },
+        {
+          id: "old",
+          title: "Old monthly",
+          date: "2026-01-31",
+          recurrence: { type: "monthly", day: 31 },
+        },
       ],
     });
     try {
       const { body } = await api(seeded, "GET", "/api/tasks");
-      const byId = (id: string) => body.tasks.find((t: { id: string }) => t.id === id);
+      const byId = (id: string) =>
+        body.tasks.find((t: { id: string }) => t.id === id);
       expect(byId("bad-type").recurrence).toBeNull();
       expect(byId("bad-day").recurrence).toBeNull();
       expect(byId("bad-shape").recurrence).toBeNull();
@@ -348,15 +441,23 @@ describe("recurrence loading", () => {
 describe("carry-over", () => {
   test("open past tasks move to today; payments and recurring tasks keep their date", async () => {
     const past = "2020-01-15";
-    const { body: plain } = await api(server, "POST", "/api/tasks", { title: "Old", date: past });
-    const { body: payment } = await api(server, "POST", "/api/tasks", { title: "Bill", date: past, type: "payment" });
+    const { body: plain } = await api(server, "POST", "/api/tasks", {
+      title: "Old",
+      date: past,
+    });
+    const { body: payment } = await api(server, "POST", "/api/tasks", {
+      title: "Bill",
+      date: past,
+      type: "payment",
+    });
     const { body: recurring } = await api(server, "POST", "/api/tasks", {
       title: "Habit",
       date: past,
       recurrence: { type: "weekly", dow: 2 },
     });
     const list = await api(server, "GET", "/api/tasks");
-    const byId = (id: string) => list.body.tasks.find((t: { id: string }) => t.id === id);
+    const byId = (id: string) =>
+      list.body.tasks.find((t: { id: string }) => t.id === id);
     expect(list.body.carried_over).toBeGreaterThanOrEqual(1);
     expect(byId(plain.id).date).not.toBe(past);
     expect(byId(payment.id).date).toBe(past);
@@ -366,21 +467,49 @@ describe("carry-over", () => {
 
 describe("subtasks", () => {
   test("add, rename, reorder and delete", async () => {
-    const { body: task } = await api(server, "POST", "/api/tasks", { title: "Trip" });
-    const { body: a } = await api(server, "POST", `/api/tasks/${task.id}/subtasks`, { title: "Tickets" });
-    const { body: b } = await api(server, "POST", `/api/tasks/${task.id}/subtasks`, { title: "Hotel" });
+    const { body: task } = await api(server, "POST", "/api/tasks", {
+      title: "Trip",
+    });
+    const { body: a } = await api(
+      server,
+      "POST",
+      `/api/tasks/${task.id}/subtasks`,
+      { title: "Tickets" },
+    );
+    const { body: b } = await api(
+      server,
+      "POST",
+      `/api/tasks/${task.id}/subtasks`,
+      { title: "Hotel" },
+    );
 
-    const renamed = await api(server, "PUT", `/api/tasks/${task.id}/subtasks/${a.id}`, { title: "Train tickets" });
+    const renamed = await api(
+      server,
+      "PUT",
+      `/api/tasks/${task.id}/subtasks/${a.id}`,
+      { title: "Train tickets" },
+    );
     expect(renamed.body.title).toBe("Train tickets");
 
-    await api(server, "POST", `/api/tasks/${task.id}/subtasks/reorder`, { ids: [b.id, a.id] });
-    let subs = (await api(server, "GET", "/api/tasks")).body.tasks.find((t: { id: string }) => t.id === task.id)
-      .subtasks;
+    await api(server, "POST", `/api/tasks/${task.id}/subtasks/reorder`, {
+      ids: [b.id, a.id],
+    });
+    let subs = (await api(server, "GET", "/api/tasks")).body.tasks.find(
+      (t: { id: string }) => t.id === task.id,
+    ).subtasks;
     expect(subs.map((s: { id: string }) => s.id)).toEqual([b.id, a.id]);
 
-    expect((await api(server, "DELETE", `/api/tasks/${task.id}/subtasks/${b.id}`)).status).toBe(200);
-    expect((await api(server, "DELETE", `/api/tasks/${task.id}/subtasks/${b.id}`)).status).toBe(404);
-    subs = (await api(server, "GET", "/api/tasks")).body.tasks.find((t: { id: string }) => t.id === task.id).subtasks;
+    expect(
+      (await api(server, "DELETE", `/api/tasks/${task.id}/subtasks/${b.id}`))
+        .status,
+    ).toBe(200);
+    expect(
+      (await api(server, "DELETE", `/api/tasks/${task.id}/subtasks/${b.id}`))
+        .status,
+    ).toBe(404);
+    subs = (await api(server, "GET", "/api/tasks")).body.tasks.find(
+      (t: { id: string }) => t.id === task.id,
+    ).subtasks;
     expect(subs.map((s: { id: string }) => s.id)).toEqual([a.id]);
   });
 });
@@ -392,22 +521,51 @@ describe("projects", () => {
       repo: "javascript:alert(1)",
       description: "PhD",
     });
-    expect(created.body).toMatchObject({ name: "Thesis", repo: "", status: "active", entries: [] });
+    expect(created.body).toMatchObject({
+      name: "Thesis",
+      repo: "",
+      status: "active",
+      entries: [],
+    });
     const id = created.body.id;
 
     const updated = await api(server, "PUT", `/api/projects/${id}`, {
       status: "paused",
       repo: "https://github.com/example/thesis",
     });
-    expect(updated.body).toMatchObject({ status: "paused", repo: "https://github.com/example/thesis" });
-    expect((await api(server, "PUT", `/api/projects/${id}`, { status: "gone" })).body.status).toBe("paused");
+    expect(updated.body).toMatchObject({
+      status: "paused",
+      repo: "https://github.com/example/thesis",
+    });
+    expect(
+      (await api(server, "PUT", `/api/projects/${id}`, { status: "gone" })).body
+        .status,
+    ).toBe("paused");
 
-    const entry = await api(server, "POST", `/api/projects/${id}/entries`, { summary: "Chapter 1", date: "2026-10-01" });
-    expect(entry.body).toMatchObject({ summary: "Chapter 1", date: "2026-10-01" });
-    expect((await api(server, "DELETE", `/api/projects/${id}/entries/${entry.body.id}`)).status).toBe(200);
+    const entry = await api(server, "POST", `/api/projects/${id}/entries`, {
+      summary: "Chapter 1",
+      date: "2026-10-01",
+    });
+    expect(entry.body).toMatchObject({
+      summary: "Chapter 1",
+      date: "2026-10-01",
+    });
+    expect(
+      (
+        await api(
+          server,
+          "DELETE",
+          `/api/projects/${id}/entries/${entry.body.id}`,
+        )
+      ).status,
+    ).toBe(200);
 
-    expect((await api(server, "DELETE", `/api/projects/${id}`)).status).toBe(200);
-    expect((await api(server, "GET", "/api/projects")).body.projects).toEqual([]);
+    expect((await api(server, "DELETE", `/api/projects/${id}`)).status).toBe(
+      200,
+    );
+    expect((await api(server, "GET", "/api/projects")).body.projects).toEqual(
+      [],
+    );
   });
 });
 
@@ -434,40 +592,76 @@ describe("static files and routing", () => {
 describe("request checks", () => {
   test("a foreign Host header is refused (DNS rebinding)", async () => {
     for (const path of ["/api/tasks", "/api/projects", "/"]) {
-      const res = await fetch(server.base + path, { headers: { Host: `attacker.example:${server.port}` } });
+      const res = await fetch(server.base + path, {
+        headers: { Host: `attacker.example:${server.port}` },
+      });
       expect(res.status).toBe(403);
     }
   });
 
   test("localhost and 127.0.0.1 Host headers are accepted", async () => {
-    for (const host of [`localhost:${server.port}`, `127.0.0.1:${server.port}`]) {
-      const res = await fetch(server.base + "/api/tasks", { headers: { Host: host } });
-      expect(res.status).toBe(200);
-    }
-  });
-
-  test("writes from the app's own origin are accepted, on either loopback name", async () => {
-    for (const host of [`localhost:${server.port}`, `127.0.0.1:${server.port}`]) {
-      const res = await api(server, "POST", "/api/tasks", { title: `From ${host}` }, {
-        Host: host,
-        Origin: `http://${host}`,
+    for (const host of [
+      `localhost:${server.port}`,
+      `127.0.0.1:${server.port}`,
+    ]) {
+      const res = await fetch(server.base + "/api/tasks", {
+        headers: { Host: host },
       });
       expect(res.status).toBe(200);
     }
   });
 
+  test("writes from the app's own origin are accepted, on either loopback name", async () => {
+    for (const host of [
+      `localhost:${server.port}`,
+      `127.0.0.1:${server.port}`,
+    ]) {
+      const res = await api(
+        server,
+        "POST",
+        "/api/tasks",
+        { title: `From ${host}` },
+        {
+          Host: host,
+          Origin: `http://${host}`,
+        },
+      );
+      expect(res.status).toBe(200);
+    }
+  });
+
   test("writes without an Origin header are accepted (curl, MCP)", async () => {
-    expect((await api(server, "POST", "/api/tasks", { title: "From curl" })).status).toBe(200);
+    expect(
+      (await api(server, "POST", "/api/tasks", { title: "From curl" })).status,
+    ).toBe(200);
   });
 
   test("writes from another origin are refused", async () => {
-    const origins = ["http://attacker.example", `http://localhost:${server.port + 1}`, "null"];
+    const origins = [
+      "http://attacker.example",
+      `http://localhost:${server.port + 1}`,
+      "null",
+    ];
     for (const origin of origins) {
-      const res = await api(server, "POST", "/api/tasks", { title: "CSRF" }, { Origin: origin });
+      const res = await api(
+        server,
+        "POST",
+        "/api/tasks",
+        { title: "CSRF" },
+        { Origin: origin },
+      );
       expect(res.status).toBe(403);
     }
-    const { body: task } = await api(server, "POST", "/api/tasks", { title: "Victim" });
-    const del = await api(server, "DELETE", `/api/tasks/${task.id}`, undefined, { Origin: "http://attacker.example" });
+    const { body: task } = await api(server, "POST", "/api/tasks", {
+      title: "Victim",
+    });
+    const del = await api(
+      server,
+      "DELETE",
+      `/api/tasks/${task.id}`,
+      undefined,
+      { Origin: "http://attacker.example" },
+    );
     expect(del.status).toBe(403);
   });
 });
@@ -475,7 +669,8 @@ describe("request checks", () => {
 describe("dates follow the local time zone", () => {
   // Pick a zone whose calendar date differs from the UTC date right now, so a server that
   // uses the UTC date fails. Kiritimati is UTC+14, Pago Pago is UTC-11.
-  const zone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
+  const zone =
+    new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
   let zoned: TestServer;
 
   beforeAll(async () => {
@@ -492,33 +687,42 @@ describe("dates follow the local time zone", () => {
 
   test(`yesterday's open task carries to today in ${zone}`, async () => {
     const yesterday = localDate(zone, -1);
-    const { body: task } = await api(zoned, "POST", "/api/tasks", { title: "Late", date: yesterday });
+    const { body: task } = await api(zoned, "POST", "/api/tasks", {
+      title: "Late",
+      date: yesterday,
+    });
     const list = await api(zoned, "GET", "/api/tasks");
-    expect(list.body.tasks.find((t: { id: string }) => t.id === task.id).date).toBe(localDate(zone));
+    expect(
+      list.body.tasks.find((t: { id: string }) => t.id === task.id).date,
+    ).toBe(localDate(zone));
   });
 });
 
 describe("tags", () => {
   test("a task file without tags loads as an empty list", async () => {
     const old = await startServer({
-      tasks: [{
-        id: "old",
-        title: "Pre-1.5",
-        date: "2026-01-05",
-        priority: "P1",
-        notes: "",
-        done: false,
-        type: "task",
-        subtasks: [],
-        recurrence: null,
-        sort_order: 0,
-        amount: "",
-        currency: "CHF",
-      }],
+      tasks: [
+        {
+          id: "old",
+          title: "Pre-1.5",
+          date: "2026-01-05",
+          priority: "P1",
+          notes: "",
+          done: false,
+          type: "task",
+          subtasks: [],
+          recurrence: null,
+          sort_order: 0,
+          amount: "",
+          currency: "CHF",
+        },
+      ],
     });
     try {
       const list = await api(old, "GET", "/api/tasks");
-      expect(list.body.tasks.find((t: { id: string }) => t.id === "old").tags).toEqual([]);
+      expect(
+        list.body.tasks.find((t: { id: string }) => t.id === "old").tags,
+      ).toEqual([]);
     } finally {
       old.stop();
     }
@@ -531,10 +735,20 @@ describe("tags", () => {
     });
     expect(comma.body.tags).toEqual(["travel", "work"]);
 
-    const many = Array.from({ length: 12 }, (_, i) => `Tag Number ${i} ` + "x".repeat(40));
-    const capped = await api(server, "POST", "/api/tasks", { title: "Many tags", tags: many });
+    const many = Array.from(
+      { length: 12 },
+      (_, i) => `Tag Number ${i} ` + "x".repeat(40),
+    );
+    const capped = await api(server, "POST", "/api/tasks", {
+      title: "Many tags",
+      tags: many,
+    });
     expect(capped.body.tags).toHaveLength(10);
-    expect(capped.body.tags.every((t: string) => t.length <= 32 && !/\s|[A-Z]/.test(t))).toBe(true);
+    expect(
+      capped.body.tags.every(
+        (t: string) => t.length <= 32 && !/\s|[A-Z]/.test(t),
+      ),
+    ).toBe(true);
 
     const unicode = await api(server, "POST", "/api/tasks", {
       title: "Unicode tags",
@@ -542,32 +756,59 @@ describe("tags", () => {
     });
     expect(unicode.body.tags).toEqual(["café", "naïve"]);
 
-    const spaced = await api(server, "POST", "/api/tasks", { title: "Spaced", tags: ["# Home", "#  Deep  Work "] });
+    const spaced = await api(server, "POST", "/api/tasks", {
+      title: "Spaced",
+      tags: ["# Home", "#  Deep  Work "],
+    });
     expect(spaced.body.tags).toEqual(["home", "deep-work"]);
   });
 
   test("update replaces the list and omitting tags keeps them", async () => {
-    const { body: task } = await api(server, "POST", "/api/tasks", { title: "Keep tags", tags: ["home"] });
-    const kept = await api(server, "PUT", `/api/tasks/${task.id}`, { notes: "x" });
+    const { body: task } = await api(server, "POST", "/api/tasks", {
+      title: "Keep tags",
+      tags: ["home"],
+    });
+    const kept = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      notes: "x",
+    });
     expect(kept.body.tags).toEqual(["home"]);
-    const replaced = await api(server, "PUT", `/api/tasks/${task.id}`, { tags: ["Home"] });
+    const replaced = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      tags: ["Home"],
+    });
     expect(replaced.body.tags).toEqual(["home"]);
-    const cleared = await api(server, "PUT", `/api/tasks/${task.id}`, { tags: "" });
+    const cleared = await api(server, "PUT", `/api/tasks/${task.id}`, {
+      tags: "",
+    });
     expect(cleared.body.tags).toEqual([]);
   });
 
   test("?tag= returns only tasks carrying the normalised tag", async () => {
-    const marked = await api(server, "POST", "/api/tasks", { title: "Marked work", tags: ["work"] });
-    const plain = await api(server, "POST", "/api/tasks", { title: "Plain no work tag" });
+    const marked = await api(server, "POST", "/api/tasks", {
+      title: "Marked work",
+      tags: ["work"],
+    });
+    const plain = await api(server, "POST", "/api/tasks", {
+      title: "Plain no work tag",
+    });
     for (const q of ["work", "%23WORK"]) {
       const got = await api(server, "GET", `/api/tasks?tag=${q}`);
       expect(got.body.tasks.length).toBeGreaterThan(0);
-      expect(got.body.tasks.every((t: { tags: string[] }) => t.tags.includes("work"))).toBe(true);
-      expect(got.body.tasks.map((t: { id: string }) => t.id)).toContain(marked.body.id);
-      expect(got.body.tasks.map((t: { id: string }) => t.id)).not.toContain(plain.body.id);
+      expect(
+        got.body.tasks.every((t: { tags: string[] }) =>
+          t.tags.includes("work"),
+        ),
+      ).toBe(true);
+      expect(got.body.tasks.map((t: { id: string }) => t.id)).toContain(
+        marked.body.id,
+      );
+      expect(got.body.tasks.map((t: { id: string }) => t.id)).not.toContain(
+        plain.body.id,
+      );
     }
     const all = await api(server, "GET", "/api/tasks");
-    expect(all.body.tasks.map((t: { id: string }) => t.id)).toContain(plain.body.id);
+    expect(all.body.tasks.map((t: { id: string }) => t.id)).toContain(
+      plain.body.id,
+    );
     expect(all.body.carried_over).toEqual(expect.any(Number));
   });
 
@@ -580,7 +821,8 @@ describe("tags", () => {
     });
     await api(server, "PUT", `/api/tasks/${task.id}`, { done: true });
     const next = (await api(server, "GET", "/api/tasks")).body.tasks.find(
-      (t: { title: string; done: boolean }) => t.title === "Gym tags" && !t.done,
+      (t: { title: string; done: boolean }) =>
+        t.title === "Gym tags" && !t.done,
     );
     expect(next.tags).toEqual(["health"]);
   });
@@ -588,9 +830,13 @@ describe("tags", () => {
 
 describe("backups", () => {
   test("snapshot once a day saves state before first write and keeps it on second write", async () => {
-    const s = await startServer({ tasks: [{ id: "t1", title: "Initial Task", date: "2026-01-01" }] });
+    const s = await startServer({
+      tasks: [{ id: "t1", title: "Initial Task", date: "2026-01-01" }],
+    });
     try {
-      const todayStr = localDate(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const todayStr = localDate(
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      );
       const backupFile = join(s.dataDir, "backups", `tasks-${todayStr}.json`);
 
       // First write of the day
@@ -619,13 +865,18 @@ describe("backups", () => {
       const bdir = join(s.dataDir, "backups");
       mkdirSync(bdir, { recursive: true });
       for (const d of ["01", "02", "03", "04", "05"]) {
-        writeFileSync(join(bdir, `tasks-2026-01-${d}.json`), JSON.stringify([{ id: `old-${d}`, title: `Old ${d}` }]));
+        writeFileSync(
+          join(bdir, `tasks-2026-01-${d}.json`),
+          JSON.stringify([{ id: `old-${d}`, title: `Old ${d}` }]),
+        );
       }
 
       // Trigger write and retention
       await api(s, "POST", "/api/tasks", { title: "New Task" });
 
-      const taskBackups = readdirSync(bdir).filter((f) => f.startsWith("tasks-"));
+      const taskBackups = readdirSync(bdir).filter((f) =>
+        f.startsWith("tasks-"),
+      );
       expect(taskBackups.length).toBe(3);
       expect(existsSync(join(bdir, "tasks-2026-01-05.json"))).toBe(true);
       expect(existsSync(join(bdir, "tasks-2026-01-04.json"))).toBe(true);
@@ -656,9 +907,21 @@ describe("backups", () => {
     try {
       const bdir = join(s.dataDir, "backups");
       mkdirSync(bdir, { recursive: true });
-      writeFileSync(join(bdir, "tasks-2026-01-02.json"), JSON.stringify([{ id: "1", title: "A" }]));
-      writeFileSync(join(bdir, "projects-2026-01-03.json"), JSON.stringify([{ id: "p1", name: "Proj" }]));
-      writeFileSync(join(bdir, "tasks-2026-01-05.json"), JSON.stringify([{ id: "2", title: "B" }, { id: "3", title: "C" }]));
+      writeFileSync(
+        join(bdir, "tasks-2026-01-02.json"),
+        JSON.stringify([{ id: "1", title: "A" }]),
+      );
+      writeFileSync(
+        join(bdir, "projects-2026-01-03.json"),
+        JSON.stringify([{ id: "p1", name: "Proj" }]),
+      );
+      writeFileSync(
+        join(bdir, "tasks-2026-01-05.json"),
+        JSON.stringify([
+          { id: "2", title: "B" },
+          { id: "3", title: "C" },
+        ]),
+      );
 
       const { status, body } = await api(s, "GET", "/api/backups");
       expect(status).toBe(200);
@@ -678,24 +941,38 @@ describe("backups", () => {
   });
 
   test("restore POST /api/backups/restore restores tasks and creates before-restore backup", async () => {
-    const s = await startServer({ tasks: [{ id: "curr", title: "Current Data" }] });
+    const s = await startServer({
+      tasks: [{ id: "curr", title: "Current Data" }],
+    });
     try {
       const bdir = join(s.dataDir, "backups");
       mkdirSync(bdir, { recursive: true });
-      writeFileSync(join(bdir, "tasks-2026-01-05.json"), JSON.stringify([{ id: "restored-1", title: "Restored Task" }]));
+      writeFileSync(
+        join(bdir, "tasks-2026-01-05.json"),
+        JSON.stringify([{ id: "restored-1", title: "Restored Task" }]),
+      );
 
-      const res = await api(s, "POST", "/api/backups/restore", { file: "tasks-2026-01-05.json" });
+      const res = await api(s, "POST", "/api/backups/restore", {
+        file: "tasks-2026-01-05.json",
+      });
       expect(res.status).toBe(200);
       expect(res.body.ok).toBe(true);
 
       // Tasks in memory & on disk now match backup
       const list = await api(s, "GET", "/api/tasks");
-      expect(list.body.tasks.map((t: { title: string }) => t.title)).toEqual(["Restored Task"]);
+      expect(list.body.tasks.map((t: { title: string }) => t.title)).toEqual([
+        "Restored Task",
+      ]);
 
       // Before-restore backup created holding "Current Data"
-      const beforeRestoreFiles = readdirSync(bdir).filter((f) => f.includes("before-restore"));
+      const beforeRestoreFiles = readdirSync(bdir).filter((f) =>
+        f.includes("before-restore"),
+      );
       expect(beforeRestoreFiles.length).toBeGreaterThan(0);
-      const beforeContent = readFileSync(join(bdir, beforeRestoreFiles[0]), "utf-8");
+      const beforeContent = readFileSync(
+        join(bdir, beforeRestoreFiles[0]),
+        "utf-8",
+      );
       expect(beforeContent).toContain("Current Data");
     } finally {
       s.stop();
@@ -706,17 +983,25 @@ describe("backups", () => {
     const s = await startServer();
     try {
       // Path traversal or directory
-      const p1 = await api(s, "POST", "/api/backups/restore", { file: "../tasks.json" });
+      const p1 = await api(s, "POST", "/api/backups/restore", {
+        file: "../tasks.json",
+      });
       expect(p1.status).toBe(400);
 
-      const p2 = await api(s, "POST", "/api/backups/restore", { file: "not-a-backup.json" });
+      const p2 = await api(s, "POST", "/api/backups/restore", {
+        file: "not-a-backup.json",
+      });
       expect(p2.status).toBe(400);
 
-      const p3 = await api(s, "POST", "/api/backups/restore", { file: "tasks.json" });
+      const p3 = await api(s, "POST", "/api/backups/restore", {
+        file: "tasks.json",
+      });
       expect(p3.status).toBe(400);
 
       // Valid pattern but missing
-      const p4 = await api(s, "POST", "/api/backups/restore", { file: "tasks-1999-01-01.json" });
+      const p4 = await api(s, "POST", "/api/backups/restore", {
+        file: "tasks-1999-01-01.json",
+      });
       expect(p4.status).toBe(404);
     } finally {
       s.stop();
@@ -724,22 +1009,30 @@ describe("backups", () => {
   });
 
   test("restore refuses unreadable backup with 400 and leaves data untouched", async () => {
-    const s = await startServer({ tasks: [{ id: "keep-me", title: "Keep Me" }] });
+    const s = await startServer({
+      tasks: [{ id: "keep-me", title: "Keep Me" }],
+    });
     try {
       const bdir = join(s.dataDir, "backups");
       mkdirSync(bdir, { recursive: true });
       writeFileSync(join(bdir, "tasks-2026-01-05.json"), "{not valid json");
 
-      const res = await api(s, "POST", "/api/backups/restore", { file: "tasks-2026-01-05.json" });
+      const res = await api(s, "POST", "/api/backups/restore", {
+        file: "tasks-2026-01-05.json",
+      });
       expect(res.status).toBe(400);
 
       // No before-restore created
-      const beforeFiles = readdirSync(bdir).filter((f) => f.includes("before-restore"));
+      const beforeFiles = readdirSync(bdir).filter((f) =>
+        f.includes("before-restore"),
+      );
       expect(beforeFiles.length).toBe(0);
 
       // Data unchanged
       const list = await api(s, "GET", "/api/tasks");
-      expect(list.body.tasks.map((t: { title: string }) => t.title)).toContain("Keep Me");
+      expect(list.body.tasks.map((t: { title: string }) => t.title)).toContain(
+        "Keep Me",
+      );
     } finally {
       s.stop();
     }
@@ -750,7 +1043,10 @@ describe("backups", () => {
     try {
       const bdir = join(d, "backups");
       mkdirSync(bdir, { recursive: true });
-      writeFileSync(join(bdir, "tasks-2026-01-05.json"), JSON.stringify([{ id: "rescued", title: "Rescued Task" }]));
+      writeFileSync(
+        join(bdir, "tasks-2026-01-05.json"),
+        JSON.stringify([{ id: "rescued", title: "Rescued Task" }]),
+      );
 
       const s = await startServer({
         dataDir: d,
@@ -758,12 +1054,18 @@ describe("backups", () => {
       });
       try {
         const list = await api(s, "GET", "/api/tasks");
-        expect(list.body.tasks.map((t: { title: string }) => t.title)).toEqual(["Rescued Task"]);
+        expect(list.body.tasks.map((t: { title: string }) => t.title)).toEqual([
+          "Rescued Task",
+        ]);
 
         // Corrupt file exists byte-identical
-        const corruptFiles = readdirSync(d).filter((f) => f.startsWith("tasks.corrupt-"));
+        const corruptFiles = readdirSync(d).filter((f) =>
+          f.startsWith("tasks.corrupt-"),
+        );
         expect(corruptFiles.length).toBe(1);
-        expect(readFileSync(join(d, corruptFiles[0]), "utf-8")).toBe("{corrupted json content");
+        expect(readFileSync(join(d, corruptFiles[0]), "utf-8")).toBe(
+          "{corrupted json content",
+        );
       } finally {
         s.stop();
       }
@@ -783,9 +1085,13 @@ describe("backups", () => {
         const list = await api(s, "GET", "/api/tasks");
         expect(list.body.tasks).toEqual([]);
 
-        const corruptFiles = readdirSync(d).filter((f) => f.startsWith("tasks.corrupt-"));
+        const corruptFiles = readdirSync(d).filter((f) =>
+          f.startsWith("tasks.corrupt-"),
+        );
         expect(corruptFiles.length).toBe(1);
-        expect(readFileSync(join(d, corruptFiles[0]), "utf-8")).toBe("{corrupted json no backup");
+        expect(readFileSync(join(d, corruptFiles[0]), "utf-8")).toBe(
+          "{corrupted json no backup",
+        );
       } finally {
         s.stop();
       }
@@ -819,7 +1125,8 @@ describe("calendar feed", () => {
         },
         {
           id: "t-dl",
-          title: "Prüfungsanmeldung für das Wintersemester an der École polytechnique fédérale de Lausanne",
+          title:
+            "Prüfungsanmeldung für das Wintersemester an der École polytechnique fédérale de Lausanne",
           date: "2026-11-04",
           type: "deadline",
           priority: "P0",
@@ -922,7 +1229,9 @@ describe("calendar feed", () => {
   test("GET /calendar.ics returns text/calendar; charset=utf-8 with valid VCALENDAR structure", async () => {
     const res = await fetch(calServer.base + "/calendar.ics");
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toMatch(/^text\/calendar;\s*charset=utf-8$/i);
+    expect(res.headers.get("content-type")).toMatch(
+      /^text\/calendar;\s*charset=utf-8$/i,
+    );
 
     const text = await res.text();
     expect(text.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
@@ -964,11 +1273,15 @@ describe("calendar feed", () => {
     expect(text).toContain("UID:t-dl@bun-do\r\n");
     expect(text).toContain("PRIORITY:1\r\n");
     // Escaped text in notes: \n, \;, \\
-    expect(text).toContain("DESCRIPTION:Bring: ID\\, photo\\; fee 50 CHF\\nRoom B\\; path C:\\\\temp\r\n");
+    expect(text).toContain(
+      "DESCRIPTION:Bring: ID\\, photo\\; fee 50 CHF\\nRoom B\\; path C:\\\\temp\r\n",
+    );
 
     // Reminders have VALARM, other types do not
     expect(text).toContain("UID:t-rem@bun-do\r\n");
-    expect(text).toContain("BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\n");
+    expect(text).toContain(
+      "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\n",
+    );
   });
 
   test("done tasks and backlog items are excluded; P3 non-task items are included", async () => {
@@ -993,10 +1306,16 @@ describe("calendar feed", () => {
     // Weekly with interval
     expect(text).toContain("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO\r\n");
     // Monthly clamped
-    expect(text).toContain("RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1\r\n");
-    expect(text).toContain("RRULE:FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=28,29,30;BYSETPOS=-1\r\n");
+    expect(text).toContain(
+      "RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1\r\n",
+    );
+    expect(text).toContain(
+      "RRULE:FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=28,29,30;BYSETPOS=-1\r\n",
+    );
     // Yearly clamped and unclamped
-    expect(text).toContain("RRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1\r\n");
+    expect(text).toContain(
+      "RRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1\r\n",
+    );
     expect(text).toContain("RRULE:FREQ=YEARLY;BYMONTH=5;BYMONTHDAY=15\r\n");
   });
 
@@ -1043,7 +1362,12 @@ describe("first run and example tasks", () => {
   test("POST /api/tasks/examples loads examples with dates between today and 14 days ahead and keeps anchors", async () => {
     const s = await startServer({ emptyFirstRun: true });
     try {
-      const raw = JSON.parse(readFileSync(join(import.meta.dir, "../data/tasks.example.json"), "utf-8"));
+      const raw = JSON.parse(
+        readFileSync(
+          join(import.meta.dir, "../data/tasks.example.json"),
+          "utf-8",
+        ),
+      );
       const exampleCount = (Array.isArray(raw) ? raw : raw.tasks).length;
 
       const res = await api(s, "POST", "/api/tasks/examples");
@@ -1068,7 +1392,8 @@ describe("first run and example tasks", () => {
       const tasks = listRes.body.tasks as TaskRecord[];
       expect(tasks.length).toBe(exampleCount);
 
-      const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const fmt = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const todayStr = fmt(new Date());
       const lastStr = fmt(new Date(Date.now() + 14 * 86400000));
 
