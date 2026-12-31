@@ -27,18 +27,10 @@ const LOG_FILE = join(DATA_DIR, "bun-do.log");
 const args = process.argv.slice(2);
 
 function packageVersion(): string {
-  const pkg: unknown = JSON.parse(
+  const pkg = JSON.parse(
     readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
-  );
-  if (
-    typeof pkg === "object" &&
-    pkg !== null &&
-    "version" in pkg &&
-    typeof pkg.version === "string"
-  ) {
-    return pkg.version;
-  }
-  throw new Error("package.json has no version string");
+  ) as { version: string };
+  return pkg.version;
 }
 
 // --version / -v: print version from package.json and exit

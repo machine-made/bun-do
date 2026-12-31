@@ -1449,3 +1449,97 @@ describe("first run and example tasks", () => {
     }
   });
 });
+
+describe("saved file values and request bodies", () => {
+  test("a saved numeric id, text sort_order and non-list subtasks stay on the next save", async () => {
+    const saved = await startServer({
+      tasks: [
+        {
+          id: 42,
+          title: "Keep stored fields",
+          date: "2099-01-15",
+          priority: "P2",
+          notes: "",
+          done: false,
+          type: "task",
+          subtasks: "buy milk",
+          recurrence: null,
+          sort_order: "5",
+          amount: "",
+          currency: "CHF",
+          tags: [],
+        },
+      ],
+    });
+    try {
+      const listed = await api(saved, "GET", "/api/tasks");
+      expect(listed.status).toBe(200);
+      expect(listed.body.tasks).toHaveLength(1);
+      expect(listed.body.tasks[0].id).toBe(42);
+      expect(listed.body.tasks[0].sort_order).toBe("5");
+      expect(listed.body.tasks[0].subtasks).toBe("buy milk");
+
+      const created = await api(saved, "POST", "/api/tasks", {
+        title: "Trigger a save",
+        date: "2099-01-16",
+      });
+      expect(created.status).toBe(200);
+
+      const onDisk = JSON.parse(
+        readFileSync(join(saved.dataDir, "tasks.json"), "utf-8"),
+      ) as Array<{
+        id: unknown;
+        sort_order: unknown;
+        subtasks: unknown;
+        title: string;
+      }>;
+      const kept = onDisk.find((task) => task.title === "Keep stored fields");
+      expect(kept).toBeDefined();
+      expect(kept?.id).toBe(42);
+      expect(kept?.sort_order).toBe("5");
+      expect(kept?.subtasks).toBe("buy milk");
+    } finally {
+      saved.stop();
+    }
+  });
+
+  test("a date given as a one-item list is not stored as that date", async () => {
+    const dated = await startServer();
+    try {
+      const created = await api(dated, "POST", "/api/tasks", {
+        title: "List date",
+        date: ["2099-06-01"],
+      });
+      expect(created.status).toBe(500);
+      const listed = await api(dated, "GET", "/api/tasks");
+      expect(listed.body.tasks).toHaveLength(0);
+      const onDisk = JSON.parse(
+        readFileSync(join(dated.dataDir, "tasks.json"), "utf-8"),
+      ) as unknown[];
+      expect(onDisk).toHaveLength(0);
+    } finally {
+      dated.stop();
+    }
+  });
+
+  test("a write body that is null, a number, text or a list returns 400 and stores nothing", async () => {
+    const bodies = await startServer();
+    try {
+      const payloads: unknown[] = [null, 42, '"hello"', []];
+      for (const payload of payloads) {
+        const created = await api(bodies, "POST", "/api/tasks", payload);
+        expect(created.status).toBe(400);
+        expect(typeof created.body.detail).toBe("string");
+        expect(created.body.detail.length).toBeGreaterThan(0);
+      }
+      const listed = await api(bodies, "GET", "/api/tasks");
+      expect(listed.body.tasks).toHaveLength(0);
+      const onDisk = JSON.parse(
+        readFileSync(join(bodies.dataDir, "tasks.json"), "utf-8"),
+      ) as unknown[];
+      expect(onDisk).toHaveLength(0);
+    } finally {
+      bodies.stop();
+    }
+  });
+});

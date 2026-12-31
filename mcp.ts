@@ -7,18 +7,10 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 function packageVersion(): string {
-  const pkg: unknown = JSON.parse(
+  const pkg = JSON.parse(
     readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
-  );
-  if (
-    typeof pkg === "object" &&
-    pkg !== null &&
-    "version" in pkg &&
-    typeof pkg.version === "string"
-  ) {
-    return pkg.version;
-  }
-  throw new Error("package.json has no version string");
+  ) as { version: string };
+  return pkg.version;
 }
 
 const VERSION = packageVersion();
@@ -288,32 +280,20 @@ for await (const line of rl) {
 
   let msg: {
     jsonrpc: string;
-    id?: number | string;
-    method: string;
+    id?: unknown;
+    method?: unknown;
     params?: unknown;
   };
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      !("method" in parsed) ||
-      typeof parsed.method !== "string"
-    ) {
+    if (parsed === null || typeof parsed !== "object") {
       continue;
     }
-    msg = {
-      jsonrpc:
-        "jsonrpc" in parsed && typeof parsed.jsonrpc === "string"
-          ? parsed.jsonrpc
-          : "2.0",
-      id:
-        "id" in parsed &&
-        (typeof parsed.id === "number" || typeof parsed.id === "string")
-          ? parsed.id
-          : undefined,
-      method: parsed.method,
-      params: "params" in parsed ? parsed.params : undefined,
+    msg = parsed as {
+      jsonrpc: string;
+      id?: unknown;
+      method?: unknown;
+      params?: unknown;
     };
   } catch {
     continue;
@@ -361,7 +341,7 @@ for await (const line of rl) {
     send({
       jsonrpc: "2.0",
       id,
-      error: { code: -32601, message: `Method not found: ${method}` },
+      error: { code: -32601, message: `Method not found: ${String(method)}` },
     });
   }
 }

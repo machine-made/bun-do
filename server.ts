@@ -128,9 +128,24 @@ class InvalidJsonError extends Error {
   }
 }
 
+class InvalidBodyError extends Error {
+  readonly response: Response;
+  constructor() {
+    super("Request body must be an object");
+    this.name = "InvalidBodyError";
+    this.response = new Response(
+      JSON.stringify({ detail: "Request body must be an object" }),
+      {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  }
+}
+
 function requestBody(value: unknown): Record<string, unknown> {
-  if (!isObject(value)) {
-    throw new TypeError("request body is not an object");
+  if (!isObject(value) || Array.isArray(value)) {
+    throw new InvalidBodyError();
   }
   return value;
 }
@@ -319,13 +334,14 @@ function today(): string {
   return formatDate(new Date());
 }
 
-function isoToDate(value: unknown): string {
+function isoToDate(raw: unknown): string {
+  // A truthy non-text value uses the same regex test and split as a string.
+  const value = raw as string;
   if (!value) return today();
-  const text = typeof value === "string" ? value : asText(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-    const [y, m, d] = text.split("-").map(Number);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split("-").map(Number);
     const date = new Date(y, m - 1, d);
-    if (!isNaN(date.getTime())) return text;
+    if (!isNaN(date.getTime())) return value;
   }
   return today();
 }
@@ -549,7 +565,7 @@ let projects: Project[] = [];
 function parseTasks(raw: unknown): Task[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(isObject).map((item) => ({
-    id: (typeof item.id === "string" && item.id) || crypto.randomUUID(),
+    id: (item.id as string) || crypto.randomUUID(),
     title: asText(item.title).trim() || "Untitled task",
     date: isoToDate(item.date),
     priority: includesValue(PRIORITY_LABELS, item.priority)
@@ -558,9 +574,9 @@ function parseTasks(raw: unknown): Task[] {
     notes: asText(item.notes).trim(),
     done: Boolean(item.done),
     type: includesValue(TASK_TYPES, item.type) ? item.type : "task",
-    subtasks: Array.isArray(item.subtasks) ? (item.subtasks as Subtask[]) : [],
+    subtasks: (item.subtasks as Subtask[]) || [],
     recurrence: sanitizeRecurrence(item.recurrence),
-    sort_order: typeof item.sort_order === "number" ? item.sort_order : 0,
+    sort_order: (item.sort_order as number) ?? 0,
     amount: asText(item.amount).trim(),
     currency: validCurrency(item.currency),
     tags: normalizeTags(item.tags),
@@ -912,17 +928,17 @@ async function handleUpdateTask(
   if (typeof recurrence === "string") return json({ detail: recurrence }, 400);
 
   if (body.title !== undefined)
-    task.title = asText(body.title).trim() || task.title;
+    task.title = String(body.title).trim() || task.title;
   if (body.date !== undefined) task.date = isoToDate(body.date);
   if (
     body.priority !== undefined &&
     includesValue(PRIORITY_LABELS, body.priority)
   )
     task.priority = body.priority;
-  if (body.notes !== undefined) task.notes = asText(body.notes).trim();
+  if (body.notes !== undefined) task.notes = String(body.notes).trim();
   if (body.type !== undefined && includesValue(TASK_TYPES, body.type))
     task.type = body.type;
-  if (body.amount !== undefined) task.amount = asText(body.amount).trim();
+  if (body.amount !== undefined) task.amount = String(body.amount).trim();
   if (body.currency !== undefined && includesValue(CURRENCIES, body.currency))
     task.currency = body.currency;
   if (body.tags !== undefined) task.tags = normalizeTags(body.tags);
@@ -977,7 +993,7 @@ async function handleUpdateSubtask(
   if (!sub) return notFound("Subtask not found");
   if (body.done !== undefined) sub.done = Boolean(body.done);
   if (body.title !== undefined)
-    sub.title = asText(body.title).trim() || sub.title;
+    sub.title = String(body.title).trim() || sub.title;
   saveTasks();
   return json(sub);
 }
@@ -1040,12 +1056,12 @@ async function handleUpdateProject(
   const proj = findProject(projectId);
   if (!proj) return notFound("Project not found");
   if (body.name !== undefined)
-    proj.name = asText(body.name).trim() || proj.name;
+    proj.name = String(body.name).trim() || proj.name;
   if (body.repo !== undefined) proj.repo = safeUrl(body.repo);
   if (body.status !== undefined && includesValue(PROJECT_STATUSES, body.status))
     proj.status = body.status;
   if (body.description !== undefined)
-    proj.description = asText(body.description).trim();
+    proj.description = String(body.description).trim();
   saveProjects();
   return json(proj);
 }
@@ -1555,6 +1571,7 @@ const server = Bun.serve({
       return await handleRequest(req);
     } catch (e) {
       if (e instanceof InvalidJsonError) return e.response;
+      if (e instanceof InvalidBodyError) return e.response;
       if (e instanceof Response) return e;
       return json({ detail: "Internal server error" }, 500);
     }

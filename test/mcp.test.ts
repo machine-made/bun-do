@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 import { ROOT, startServer, type TestServer } from "./helpers";
 
@@ -286,5 +288,52 @@ describe("mcp server", () => {
     ]);
     expect(reply.result.isError).toBe(true);
     expect(reply.result.content[0].text).toContain("HTTP 404");
+  });
+
+  test("id null is echoed, a missing or non-text method is -32601, and a missing version still starts", async () => {
+    const replies = await mcp([
+      { jsonrpc: "2.0", id: null, method: "tools/list" },
+      { jsonrpc: "2.0", id: 10 },
+      { jsonrpc: "2.0", id: 11, method: 999 },
+    ]);
+    expect(replies).toHaveLength(3);
+    expect(replies[0].id).toBeNull();
+    expect(Array.isArray(replies[0].result.tools)).toBe(true);
+    expect(replies[1].id).toBe(10);
+    expect(replies[1].error.code).toBe(-32601);
+    expect(replies[2].id).toBe(11);
+    expect(replies[2].error.code).toBe(-32601);
+
+    const dir = mkdtempSync(join(tmpdir(), "bun-do-mcp-"));
+    try {
+      copyFileSync(join(ROOT, "mcp.ts"), join(dir, "mcp.ts"));
+      writeFileSync(join(dir, "package.json"), "{}\n");
+      const proc = Bun.spawn(["bun", join(dir, "mcp.ts")], {
+        env: { ...process.env, BUNDO_PORT: String(server.port) },
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      await proc.stdin.write(
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }) + "\n",
+      );
+      await proc.stdin.flush();
+      const reader = proc.stdout.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      const deadline = Date.now() + 10_000;
+      while (!text.includes("\n") && Date.now() < deadline) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value);
+      }
+      proc.kill();
+      expect(text.trim().length).toBeGreaterThan(0);
+      const reply = JSON.parse(text.trim().split("\n")[0]);
+      expect(reply.id).toBe(1);
+      expect(reply.result.serverInfo.name).toBe("bun-do");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
