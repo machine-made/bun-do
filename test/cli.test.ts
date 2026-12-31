@@ -41,7 +41,11 @@ afterAll(() => {
 
 describe("cli", () => {
   test("--version prints the package version", () => {
-    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
+    const pkg = JSON.parse(
+      readFileSync(join(ROOT, "package.json"), "utf-8"),
+    ) as {
+      version: string;
+    };
     expect(cli("--version").out.trim()).toBe(pkg.version);
   });
 
@@ -262,7 +266,9 @@ describe("cli", () => {
       try {
         const r = await fetch(`http://127.0.0.1:${busyPort}`);
         if (r.ok) break;
-      } catch {}
+      } catch {
+        // The busy port is not accepting connections yet.
+      }
       await Bun.sleep(50);
     }
     try {

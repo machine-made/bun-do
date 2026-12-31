@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [v1.5.3] — 2026-12-31
+
+### Changed
+- The project tracks the latest stable Bun. `mise.toml` sets `bun = "latest"`.
+- `package.json` sets `packageManager` to `bun@latest` and requires Bun 1.5.0 or later.
+- `mise run check` runs `bun fmt`, `bun lint` and `bun check` as blocking commands.
+- The type check covers the scripts and the tests.
+
 ## [v1.5.2] — 2026-10-28
 
 ### Changed

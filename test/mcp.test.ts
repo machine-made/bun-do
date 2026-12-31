@@ -36,12 +36,12 @@ async function mcp(messages: Array<object | string>): Promise<any[]> {
   const expected = messages.filter(hasId).length;
   for (const m of messages) {
     if (typeof m === "string") {
-      proc.stdin.write(m.endsWith("\n") ? m : m + "\n");
+      await proc.stdin.write(m.endsWith("\n") ? m : m + "\n");
     } else {
-      proc.stdin.write(JSON.stringify(m) + "\n");
+      await proc.stdin.write(JSON.stringify(m) + "\n");
     }
   }
-  proc.stdin.flush();
+  await proc.stdin.flush();
 
   const reader = proc.stdout.getReader();
   const decoder = new TextDecoder();

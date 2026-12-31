@@ -24,7 +24,9 @@ async function openApp(
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
   await page.goto(server.base + "/");
-  await page.waitForFunction(() => (window as any).Alpine !== undefined);
+  await page.waitForFunction(
+    () => (window as unknown as { Alpine?: unknown }).Alpine !== undefined,
+  );
   await page.waitForTimeout(300);
   return { page, errors };
 }
@@ -381,108 +383,122 @@ describe.skipIf(!enabled)("web interface", () => {
   });
   // ── Accessibility ─────────────────────────────────────────────────────────
 
-  test(
-    "axe finds no serious or critical violations on any view in both themes",
-    { timeout: 30_000 },
-    async () => {
-      const { body: t1 } = await api(server, "POST", "/api/tasks", {
-        title: "Axe test task",
-        date: today,
-        priority: "P1",
-      });
-      await api(server, "POST", `/api/tasks/${t1.id}/subtasks`, {
-        title: "Sub item",
-      });
-      const axe = await Bun.file("node_modules/axe-core/axe.min.js").text();
+  test("axe finds no serious or critical violations on any view in both themes", async () => {
+    const { body: t1 } = await api(server, "POST", "/api/tasks", {
+      title: "Axe test task",
+      date: today,
+      priority: "P1",
+    });
+    await api(server, "POST", `/api/tasks/${t1.id}/subtasks`, {
+      title: "Sub item",
+    });
+    const axe = await Bun.file("node_modules/axe-core/axe.min.js").text();
 
-      for (const theme of ["dark", "light"] as const) {
-        for (const [w, h] of [
-          [1280, 800],
-          [360, 740],
-        ] as const) {
-          const page = await browser.newPage({
-            viewport: { width: w, height: h },
-          });
-          const errors: string[] = [];
-          page.on(
-            "console",
-            (m) => m.type() === "error" && errors.push(m.text()),
-          );
-          page.on("pageerror", (e) => errors.push(String(e)));
-          await page.addInitScript(
-            (t) => localStorage.setItem("theme", t),
-            theme,
-          );
-          await page.goto(server.base + "/");
-          await page.waitForFunction(
-            () => (window as { Alpine?: unknown }).Alpine !== undefined,
-          );
-          await page.waitForTimeout(200);
-          expect(
-            await page.evaluate(() =>
-              document.documentElement.classList.contains("light"),
-            ),
-          ).toBe(theme === "light");
+    for (const theme of ["dark", "light"] as const) {
+      for (const [w, h] of [
+        [1280, 800],
+        [360, 740],
+      ] as const) {
+        const page = await browser.newPage({
+          viewport: { width: w, height: h },
+        });
+        const errors: string[] = [];
+        page.on(
+          "console",
+          (m) => m.type() === "error" && errors.push(m.text()),
+        );
+        page.on("pageerror", (e) => errors.push(String(e)));
+        await page.addInitScript(
+          (t) => localStorage.setItem("theme", t),
+          theme,
+        );
+        await page.goto(server.base + "/");
+        await page.waitForFunction(
+          () => (window as { Alpine?: unknown }).Alpine !== undefined,
+        );
+        await page.waitForTimeout(200);
+        expect(
+          await page.evaluate(() =>
+            document.documentElement.classList.contains("light"),
+          ),
+        ).toBe(theme === "light");
 
-          const scan = async (name: string) => {
-            await page.addScriptTag({ content: axe });
-            const res = await page.evaluate(async () => {
-              const axeFn = window.axe;
-              if (!axeFn) throw new Error("axe-core did not load");
-              return axeFn.run(document, {
-                runOnly: {
-                  type: "tag",
-                  values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
-                },
-              });
-            });
-            for (const v of res.violations) {
-              if (v.impact === "serious" || v.impact === "critical") {
-                errors.push(
-                  `${theme}/${w}px/${name}: ${v.id} (${v.impact}) on ${v.nodes.length} node(s), e.g. ${v.nodes[0]?.target?.join(" ")}: ${v.nodes[0]?.failureSummary}`,
-                );
+        const scan = async (name: string) => {
+          await page.addScriptTag({ content: axe });
+          const res = await page.evaluate(async () => {
+            const axeFn = (
+              window as unknown as {
+                axe?: {
+                  run: (
+                    root: Document,
+                    opts: unknown,
+                  ) => Promise<{
+                    violations: Array<{
+                      id: string;
+                      impact?: string | null;
+                      nodes: Array<{
+                        target?: string[];
+                        failureSummary?: string;
+                      }>;
+                    }>;
+                  }>;
+                };
               }
+            ).axe;
+            if (!axeFn) throw new Error("axe-core did not load");
+            return axeFn.run(document, {
+              runOnly: {
+                type: "tag",
+                values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+              },
+            });
+          });
+          for (const v of res.violations) {
+            if (v.impact === "serious" || v.impact === "critical") {
+              errors.push(
+                `${theme}/${w}px/${name}: ${v.id} (${v.impact}) on ${v.nodes.length} node(s), e.g. ${v.nodes[0]?.target?.join(" ")}: ${v.nodes[0]?.failureSummary}`,
+              );
             }
-          };
+          }
+        };
 
-          for (let i = 0; i < 7; i++) {
-            const tab = page.locator(".view-tab").nth(i);
-            const name = (await tab.innerText()).trim() || `tab-${i}`;
-            await tab.click();
-            await page.waitForTimeout(150);
-            await scan(name);
-            if (errors.length) break;
-          }
-          if (!errors.length) {
-            await page.locator(".view-tab", { hasText: "All" }).click();
-            await page
-              .locator(".task-row", { hasText: "Axe test task" })
-              .first()
-              .waitFor({ timeout: 3000 });
-            await page
-              .locator(`[data-task-id="${t1.id}"] .subtask-toggle`)
-              .first()
-              .click();
-            await page
-              .locator(".subtask-row", { hasText: "Sub item" })
-              .first()
-              .waitFor({ timeout: 3000 });
-            await scan("open subtasks");
-          }
-          if (!errors.length) {
-            await page.keyboard.press("n");
-            await page
-              .locator("#task-title")
-              .waitFor({ state: "visible", timeout: 3000 });
-            await page.waitForTimeout(250);
-            await scan("add dialog");
-          }
-          expect(errors).toEqual([]);
-          await page.close();
+        for (let i = 0; i < 7; i++) {
+          const tab = page.locator(".view-tab").nth(i);
+          const name = (await tab.innerText()).trim() || `tab-${i}`;
+          await tab.click();
+          await page.waitForTimeout(150);
+          await scan(name);
+          if (errors.length) break;
         }
+        if (!errors.length) {
+          await page.locator(".view-tab", { hasText: "All" }).click();
+          await page
+            .locator(".task-row", { hasText: "Axe test task" })
+            .first()
+            .waitFor({ timeout: 3000 });
+          await page
+            .locator(`[data-task-id="${t1.id}"] .subtask-toggle`)
+            .first()
+            .click();
+          await page
+            .locator(".subtask-row", { hasText: "Sub item" })
+            .first()
+            .waitFor({ timeout: 3000 });
+          await scan("open subtasks");
+        }
+        if (!errors.length) {
+          await page.keyboard.press("n");
+          await page
+            .locator("#task-title")
+            .waitFor({ state: "visible", timeout: 3000 });
+          await page.waitForTimeout(250);
+          await scan("add dialog");
+        }
+        expect(errors).toEqual([]);
+        await page.close();
       }
-    },
-  );
+    }
+  }, 30_000);
 
   test("keyboard opens and closes the add dialog", async () => {
     const { page, errors } = await openApp();

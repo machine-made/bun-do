@@ -6,9 +6,22 @@ import { createInterface } from "readline";
 import { readFileSync } from "fs";
 import { join } from "path";
 
-const pkg = JSON.parse(
-  readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
-);
+function packageVersion(): string {
+  const pkg: unknown = JSON.parse(
+    readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
+  );
+  if (
+    typeof pkg === "object" &&
+    pkg !== null &&
+    "version" in pkg &&
+    typeof pkg.version === "string"
+  ) {
+    return pkg.version;
+  }
+  throw new Error("package.json has no version string");
+}
+
+const VERSION = packageVersion();
 // 127.0.0.1, not localhost: the server listens on IPv4 loopback only, and localhost can resolve to ::1.
 const BASE = `http://127.0.0.1:${process.env.BUNDO_PORT || 8000}`;
 
@@ -233,14 +246,14 @@ async function handleCall(
     case "update_task": {
       const { id, ...fields } = args;
       return JSON.stringify(
-        await api("PUT", `/api/tasks/${id}`, fields),
+        await api("PUT", `/api/tasks/${String(id)}`, fields),
         null,
         2,
       );
     }
     case "delete_task":
       return JSON.stringify(
-        await api("DELETE", `/api/tasks/${args.id}`),
+        await api("DELETE", `/api/tasks/${String(args.id)}`),
         null,
         2,
       );
@@ -249,7 +262,11 @@ async function handleCall(
     case "add_project_entry": {
       const { project_id, ...fields } = args;
       return JSON.stringify(
-        await api("POST", `/api/projects/${project_id}/entries`, fields),
+        await api(
+          "POST",
+          `/api/projects/${String(project_id)}/entries`,
+          fields,
+        ),
         null,
         2,
       );
@@ -276,7 +293,28 @@ for await (const line of rl) {
     params?: unknown;
   };
   try {
-    msg = JSON.parse(trimmed);
+    const parsed: unknown = JSON.parse(trimmed);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("method" in parsed) ||
+      typeof parsed.method !== "string"
+    ) {
+      continue;
+    }
+    msg = {
+      jsonrpc:
+        "jsonrpc" in parsed && typeof parsed.jsonrpc === "string"
+          ? parsed.jsonrpc
+          : "2.0",
+      id:
+        "id" in parsed &&
+        (typeof parsed.id === "number" || typeof parsed.id === "string")
+          ? parsed.id
+          : undefined,
+      method: parsed.method,
+      params: "params" in parsed ? parsed.params : undefined,
+    };
   } catch {
     continue;
   }
@@ -290,7 +328,7 @@ for await (const line of rl) {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "bun-do", version: pkg.version },
+        serverInfo: { name: "bun-do", version: VERSION },
       },
     });
   } else if (method === "notifications/initialized") {

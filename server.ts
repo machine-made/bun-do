@@ -99,6 +99,42 @@ const RECURRENCE_TYPES = ["daily", "weekdays", "weekly", "monthly", "yearly"];
 const PROJECT_STATUSES = ["active", "paused", "completed", "archived"] as const;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function asText(value: unknown): string {
+  return String(value ?? "");
+}
+
+function includesValue<T extends string>(
+  list: readonly T[],
+  value: unknown,
+): value is T {
+  return (
+    typeof value === "string" && (list as readonly string[]).includes(value)
+  );
+}
+
+class InvalidJsonError extends Error {
+  readonly response: Response;
+  constructor() {
+    super("Invalid JSON");
+    this.name = "InvalidJsonError";
+    this.response = new Response(JSON.stringify({ detail: "Invalid JSON" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+}
+
+function requestBody(value: unknown): Record<string, unknown> {
+  if (!isObject(value)) {
+    throw new TypeError("request body is not an object");
+  }
+  return value;
+}
+
 /** Why a recurrence rule is invalid, or null when it is valid. */
 function recurrenceError(r: Record<string, unknown>): string | null {
   if (!RECURRENCE_TYPES.includes(r.type as string)) {
@@ -212,11 +248,11 @@ function validateIds(raw: unknown): string[] | null {
 }
 
 function validCurrency(raw: unknown): string {
-  return CURRENCIES.includes(raw as string) ? (raw as string) : "CHF";
+  return includesValue(CURRENCIES, raw) ? raw : "CHF";
 }
 
 function safeUrl(raw: unknown): string {
-  const url = String(raw ?? "").trim();
+  const url = asText(raw).trim();
   if (!url) return "";
   return /^https?:\/\//i.test(url) ? url : "";
 }
@@ -252,15 +288,11 @@ function normalizeTags(raw: unknown): string[] {
   return out;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function parseJson(req: Request): Promise<any> {
+async function parseJson(req: Request): Promise<unknown> {
   try {
     return await req.json();
   } catch {
-    throw new Response(JSON.stringify({ detail: "Invalid JSON" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+    throw new InvalidJsonError();
   }
 }
 
@@ -287,12 +319,13 @@ function today(): string {
   return formatDate(new Date());
 }
 
-function isoToDate(value: string | null | undefined): string {
+function isoToDate(value: unknown): string {
   if (!value) return today();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [y, m, d] = value.split("-").map(Number);
+  const text = typeof value === "string" ? value : asText(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const [y, m, d] = text.split("-").map(Number);
     const date = new Date(y, m - 1, d);
-    if (!isNaN(date.getTime())) return value;
+    if (!isNaN(date.getTime())) return text;
   }
   return today();
 }
@@ -408,7 +441,9 @@ function applyRetention(kind: "tasks" | "projects"): void {
     for (const f of toDelete) {
       try {
         unlinkSync(join(BACKUPS_DIR, f));
-      } catch {}
+      } catch {
+        // Keep going when a leftover backup cannot be removed.
+      }
     }
   }
 }
@@ -491,7 +526,7 @@ function getNewestReadableBackup(
     const fullPath = join(BACKUPS_DIR, file);
     try {
       const content = readFileSync(fullPath, "utf-8");
-      const parsed = JSON.parse(content);
+      const parsed: unknown = JSON.parse(content);
       if (kind === "tasks") {
         if (isValidTaskShape(parsed)) return { file, data: parsed };
       } else {
@@ -513,27 +548,23 @@ let projects: Project[] = [];
 
 function parseTasks(raw: unknown): Task[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((item: unknown) => typeof item === "object" && item !== null)
-    .map((item: Record<string, unknown>) => ({
-      id: (item.id as string) || crypto.randomUUID(),
-      title: String(item.title ?? "").trim() || "Untitled task",
-      date: isoToDate(item.date as string),
-      priority: PRIORITY_LABELS.includes(item.priority as Task["priority"])
-        ? (item.priority as Task["priority"])
-        : "P2",
-      notes: String(item.notes ?? "").trim(),
-      done: Boolean(item.done),
-      type: TASK_TYPES.includes(item.type as Task["type"])
-        ? (item.type as Task["type"])
-        : "task",
-      subtasks: (item.subtasks as Subtask[]) || [],
-      recurrence: sanitizeRecurrence(item.recurrence),
-      sort_order: (item.sort_order as number) ?? 0,
-      amount: String(item.amount ?? "").trim(),
-      currency: validCurrency(item.currency),
-      tags: normalizeTags(item.tags),
-    }));
+  return raw.filter(isObject).map((item) => ({
+    id: (typeof item.id === "string" && item.id) || crypto.randomUUID(),
+    title: asText(item.title).trim() || "Untitled task",
+    date: isoToDate(item.date),
+    priority: includesValue(PRIORITY_LABELS, item.priority)
+      ? item.priority
+      : "P2",
+    notes: asText(item.notes).trim(),
+    done: Boolean(item.done),
+    type: includesValue(TASK_TYPES, item.type) ? item.type : "task",
+    subtasks: Array.isArray(item.subtasks) ? (item.subtasks as Subtask[]) : [],
+    recurrence: sanitizeRecurrence(item.recurrence),
+    sort_order: typeof item.sort_order === "number" ? item.sort_order : 0,
+    amount: asText(item.amount).trim(),
+    currency: validCurrency(item.currency),
+    tags: normalizeTags(item.tags),
+  }));
 }
 
 function loadTasksFromDisk(): Task[] {
@@ -541,7 +572,7 @@ function loadTasksFromDisk(): Task[] {
   let isCorrupt = false;
   let parsed: unknown = null;
   try {
-    const raw = JSON.parse(readFileSync(TASKS_PATH, "utf-8"));
+    const raw: unknown = JSON.parse(readFileSync(TASKS_PATH, "utf-8"));
     if (!isValidTaskShape(raw)) {
       isCorrupt = true;
     } else {
@@ -583,7 +614,7 @@ function loadProjectsFromDisk(): Project[] {
   let isCorrupt = false;
   let parsed: unknown = null;
   try {
-    const raw = JSON.parse(readFileSync(PROJECTS_PATH, "utf-8"));
+    const raw: unknown = JSON.parse(readFileSync(PROJECTS_PATH, "utf-8"));
     if (!isValidProjectShape(raw)) {
       isCorrupt = true;
     } else {
@@ -726,22 +757,24 @@ function handleGetTasks(url: URL): Response {
 }
 
 async function handleCreateTask(req: Request): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const date = isoToDate(body.date);
   const recurrence = parseRecurrence(body.recurrence, date);
   if (typeof recurrence === "string") return json({ detail: recurrence }, 400);
   const newTask: Task = {
     id: crypto.randomUUID(),
-    title: String(body.title ?? "").trim() || "Untitled task",
+    title: asText(body.title).trim() || "Untitled task",
     date,
-    priority: PRIORITY_LABELS.includes(body.priority) ? body.priority : "P2",
-    notes: String(body.notes ?? "").trim(),
+    priority: includesValue(PRIORITY_LABELS, body.priority)
+      ? body.priority
+      : "P2",
+    notes: asText(body.notes).trim(),
     done: false,
-    type: TASK_TYPES.includes(body.type) ? body.type : "task",
+    type: includesValue(TASK_TYPES, body.type) ? body.type : "task",
     subtasks: [],
     recurrence,
     sort_order: 0,
-    amount: String(body.amount ?? "").trim(),
+    amount: asText(body.amount).trim(),
     currency: validCurrency(body.currency),
     tags: normalizeTags(body.tags),
   };
@@ -751,7 +784,7 @@ async function handleCreateTask(req: Request): Promise<Response> {
 }
 
 async function handleReorderTasks(req: Request): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const ids = validateIds(body.ids);
   if (!ids) return json({ detail: "ids must be a string array" }, 400);
   const idToOrder: Record<string, number> = {};
@@ -774,12 +807,12 @@ function loadExampleTasks(): Task[] {
   const examplePath = join(PKG_DIR, "data", "tasks.example.json");
   if (!existsSync(examplePath)) return [];
   try {
-    const raw = JSON.parse(readFileSync(examplePath, "utf-8"));
+    const raw: unknown = JSON.parse(readFileSync(examplePath, "utf-8"));
     const items = extractTaskArray(raw);
     if (!Array.isArray(items) || items.length === 0) return [];
 
     const dayNums = items.map((item) => {
-      const d = String((item as Record<string, unknown>)?.date ?? "");
+      const d = asText(isObject(item) ? item.date : undefined);
       if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
         const [y, m, day] = d.split("-").map(Number);
         return Math.floor(Date.UTC(y, m - 1, day) / 86400000);
@@ -795,7 +828,8 @@ function loadExampleTasks(): Task[] {
     const result: Task[] = [];
 
     for (let i = 0; i < items.length; i++) {
-      const item = items[i] as Record<string, unknown>;
+      const rawItem = items[i];
+      const item = isObject(rawItem) ? rawItem : {};
       const offset =
         span > 0 ? Math.round(((dayNums[i] - minDay) / span) * 14) : 0;
       const targetTime = new Date(now + offset * 86400000);
@@ -804,7 +838,7 @@ function loadExampleTasks(): Task[] {
       const targetDate = new Date(ny, nm - 1, nd);
       const newDow = (targetDate.getDay() + 6) % 7;
 
-      let recurrence = sanitizeRecurrence(item.recurrence);
+      const recurrence = sanitizeRecurrence(item.recurrence);
       if (recurrence) {
         if (recurrence.type === "weekly") {
           recurrence.dow = newDow;
@@ -817,29 +851,30 @@ function loadExampleTasks(): Task[] {
       }
 
       const subtasks: Subtask[] = Array.isArray(item.subtasks)
-        ? (item.subtasks as Record<string, unknown>[]).map((s) => ({
-            id: crypto.randomUUID(),
-            title: String(s?.title ?? "").trim(),
-            done: Boolean(s?.done),
-          }))
+        ? item.subtasks.map((s) => {
+            const sub = isObject(s) ? s : {};
+            return {
+              id: crypto.randomUUID(),
+              title: asText(sub.title).trim(),
+              done: Boolean(sub.done),
+            };
+          })
         : [];
 
       result.push({
         id: crypto.randomUUID(),
-        title: String(item.title ?? "").trim() || "Untitled task",
+        title: asText(item.title).trim() || "Untitled task",
         date: newDate,
-        priority: PRIORITY_LABELS.includes(item.priority as Task["priority"])
-          ? (item.priority as Task["priority"])
+        priority: includesValue(PRIORITY_LABELS, item.priority)
+          ? item.priority
           : "P2",
-        notes: String(item.notes ?? "").trim(),
+        notes: asText(item.notes).trim(),
         done: Boolean(item.done),
-        type: TASK_TYPES.includes(item.type as Task["type"])
-          ? (item.type as Task["type"])
-          : "task",
+        type: includesValue(TASK_TYPES, item.type) ? item.type : "task",
         subtasks,
         recurrence,
         sort_order: tasks.length + i,
-        amount: String(item.amount ?? "").trim(),
+        amount: asText(item.amount).trim(),
         currency: validCurrency(item.currency),
         tags: normalizeTags(item.tags),
       });
@@ -862,7 +897,7 @@ async function handleUpdateTask(
   taskId: string,
   req: Request,
 ): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const task = findTask(taskId);
   if (!task) return notFound("Task not found");
 
@@ -877,15 +912,18 @@ async function handleUpdateTask(
   if (typeof recurrence === "string") return json({ detail: recurrence }, 400);
 
   if (body.title !== undefined)
-    task.title = String(body.title).trim() || task.title;
+    task.title = asText(body.title).trim() || task.title;
   if (body.date !== undefined) task.date = isoToDate(body.date);
-  if (body.priority !== undefined && PRIORITY_LABELS.includes(body.priority))
+  if (
+    body.priority !== undefined &&
+    includesValue(PRIORITY_LABELS, body.priority)
+  )
     task.priority = body.priority;
-  if (body.notes !== undefined) task.notes = String(body.notes).trim();
-  if (body.type !== undefined && TASK_TYPES.includes(body.type))
+  if (body.notes !== undefined) task.notes = asText(body.notes).trim();
+  if (body.type !== undefined && includesValue(TASK_TYPES, body.type))
     task.type = body.type;
-  if (body.amount !== undefined) task.amount = String(body.amount).trim();
-  if (body.currency !== undefined && CURRENCIES.includes(body.currency))
+  if (body.amount !== undefined) task.amount = asText(body.amount).trim();
+  if (body.currency !== undefined && includesValue(CURRENCIES, body.currency))
     task.currency = body.currency;
   if (body.tags !== undefined) task.tags = normalizeTags(body.tags);
   if (recurrence !== undefined) task.recurrence = recurrence;
@@ -914,12 +952,12 @@ async function handleAddSubtask(
   taskId: string,
   req: Request,
 ): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const task = findTask(taskId);
   if (!task) return notFound("Task not found");
   const subtask: Subtask = {
     id: crypto.randomUUID(),
-    title: String(body.title ?? "").trim() || "Untitled subtask",
+    title: asText(body.title).trim() || "Untitled subtask",
     done: false,
   };
   task.subtasks.push(subtask);
@@ -932,14 +970,14 @@ async function handleUpdateSubtask(
   subId: string,
   req: Request,
 ): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const task = findTask(taskId);
   if (!task) return notFound("Task not found");
   const sub = task.subtasks.find((s) => s.id === subId);
   if (!sub) return notFound("Subtask not found");
   if (body.done !== undefined) sub.done = Boolean(body.done);
   if (body.title !== undefined)
-    sub.title = String(body.title).trim() || sub.title;
+    sub.title = asText(body.title).trim() || sub.title;
   saveTasks();
   return json(sub);
 }
@@ -958,7 +996,7 @@ async function handleReorderSubtasks(
   taskId: string,
   req: Request,
 ): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const ids = validateIds(body.ids);
   if (!ids) return json({ detail: "ids must be a string array" }, 400);
   const task = findTask(taskId);
@@ -980,13 +1018,13 @@ function handleGetProjects(): Response {
 }
 
 async function handleCreateProject(req: Request): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const project: Project = {
     id: crypto.randomUUID(),
-    name: String(body.name ?? "").trim() || "Untitled project",
+    name: asText(body.name).trim() || "Untitled project",
     repo: safeUrl(body.repo),
     status: "active",
-    description: String(body.description ?? "").trim(),
+    description: asText(body.description).trim(),
     entries: [],
   };
   projects.push(project);
@@ -998,16 +1036,16 @@ async function handleUpdateProject(
   projectId: string,
   req: Request,
 ): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const proj = findProject(projectId);
   if (!proj) return notFound("Project not found");
   if (body.name !== undefined)
-    proj.name = String(body.name).trim() || proj.name;
+    proj.name = asText(body.name).trim() || proj.name;
   if (body.repo !== undefined) proj.repo = safeUrl(body.repo);
-  if (body.status !== undefined && PROJECT_STATUSES.includes(body.status))
+  if (body.status !== undefined && includesValue(PROJECT_STATUSES, body.status))
     proj.status = body.status;
   if (body.description !== undefined)
-    proj.description = String(body.description).trim();
+    proj.description = asText(body.description).trim();
   saveProjects();
   return json(proj);
 }
@@ -1024,13 +1062,13 @@ async function handleAddEntry(
   projectId: string,
   req: Request,
 ): Promise<Response> {
-  const body = await parseJson(req);
+  const body = requestBody(await parseJson(req));
   const proj = findProject(projectId);
   if (!proj) return notFound("Project not found");
   const entry: Entry = {
     id: crypto.randomUUID(),
     date: isoToDate(body.date),
-    summary: String(body.summary ?? "").trim() || "No summary",
+    summary: asText(body.summary).trim() || "No summary",
   };
   proj.entries.push(entry);
   saveProjects();
@@ -1092,7 +1130,7 @@ function handleGetBackups(): Response {
       let entries = 0;
       try {
         const content = readFileSync(fullPath, "utf-8");
-        const parsed = JSON.parse(content);
+        const parsed: unknown = JSON.parse(content);
         if (Array.isArray(parsed)) {
           entries = parsed.length;
         } else if (parsed && typeof parsed === "object") {
@@ -1101,7 +1139,9 @@ function handleGetBackups(): Response {
           else if ("projects" in parsed && Array.isArray(parsed.projects))
             entries = parsed.projects.length;
         }
-      } catch {}
+      } catch {
+        // Unreadable backup files count as zero entries.
+      }
 
       backups.push({
         name: file,
@@ -1112,7 +1152,9 @@ function handleGetBackups(): Response {
         entries,
         count: entries,
       });
-    } catch {}
+    } catch {
+      // Skip a backup path that cannot be stated.
+    }
   }
 
   return json({ backups });
@@ -1512,6 +1554,7 @@ const server = Bun.serve({
     try {
       return await handleRequest(req);
     } catch (e) {
+      if (e instanceof InvalidJsonError) return e.response;
       if (e instanceof Response) return e;
       return json({ detail: "Internal server error" }, 500);
     }

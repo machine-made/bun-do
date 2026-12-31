@@ -26,19 +26,31 @@ const LOG_FILE = join(DATA_DIR, "bun-do.log");
 
 const args = process.argv.slice(2);
 
-// --version / -v: print version from package.json and exit
-if (args.includes("--version") || args.includes("-v")) {
-  const pkg = JSON.parse(
+function packageVersion(): string {
+  const pkg: unknown = JSON.parse(
     readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
   );
-  console.log(pkg.version);
+  if (
+    typeof pkg === "object" &&
+    pkg !== null &&
+    "version" in pkg &&
+    typeof pkg.version === "string"
+  ) {
+    return pkg.version;
+  }
+  throw new Error("package.json has no version string");
+}
+
+// --version / -v: print version from package.json and exit
+if (args.includes("--version") || args.includes("-v")) {
+  console.log(packageVersion());
   process.exit(0);
 }
 
 // --serve: internal flag — run server in foreground (used by background spawner)
 // Must be checked before service manager code — execution must not fall through.
 if (args.includes("--serve")) {
-  await import("./server.ts");
+  await import("./server");
   // server.ts calls Bun.serve() which keeps the event loop alive
 } else {
   function printHelp(out: (msg: string) => void = console.log): void {
@@ -211,7 +223,9 @@ if (args.includes("--serve")) {
             const data = (await res.json()) as { tasks?: unknown };
             if (data && Array.isArray(data.tasks)) return true;
           }
-        } catch {}
+        } catch {
+          // The server is not ready yet.
+        }
       }
       await Bun.sleep(100);
     }
@@ -229,13 +243,17 @@ if (args.includes("--serve")) {
       if (isRunning(pid)) process.kill(pid, "SIGKILL");
       try {
         unlinkSync(PID_FILE);
-      } catch {}
+      } catch {
+        // The pid file may already be gone.
+      }
       console.log(`[bun-do] stopped (pid ${pid})`);
       return true;
     }
     try {
       unlinkSync(PID_FILE);
-    } catch {}
+    } catch {
+      // The pid file may already be gone.
+    }
     console.log("[bun-do] not running");
     return false;
   }
@@ -261,15 +279,15 @@ if (args.includes("--serve")) {
 
     if (child.pid) writeFileSync(PID_FILE, String(child.pid));
 
-    const pkg = JSON.parse(
-      readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
-    );
+    const version = packageVersion();
     const ready = await waitForReady(child.pid);
     if (!ready) {
       if (child.pid && !isRunning(child.pid)) {
         try {
           unlinkSync(PID_FILE);
-        } catch {}
+        } catch {
+          // The pid file may already be gone.
+        }
       }
       console.error(`[bun-do] failed to reach server on ${url}`);
       if (existsSync(LOG_FILE)) {
@@ -283,21 +301,19 @@ if (args.includes("--serve")) {
       process.exit(1);
     }
 
-    console.log(`[bun-do] v${pkg.version} started (pid ${child.pid})`);
+    console.log(`[bun-do] v${version} started (pid ${child.pid})`);
     console.log(`[bun-do] ${url}`);
     console.log(`[bun-do] log: ${LOG_FILE}`);
     return true;
   }
 
   function status(): void {
-    const pkg = JSON.parse(
-      readFileSync(join(import.meta.dir, "package.json"), "utf-8"),
-    );
+    const version = packageVersion();
     const pid = getPid();
     const running = pid !== null && isRunning(pid);
     if (running) {
       console.log(`[bun-do] running (pid ${pid})`);
-      console.log(`[bun-do] version: ${pkg.version}`);
+      console.log(`[bun-do] version: ${version}`);
       console.log(`[bun-do] ${url}`);
       console.log(`[bun-do] data: ${DATA_DIR}`);
       console.log(`[bun-do] log: ${LOG_FILE}`);
@@ -305,9 +321,11 @@ if (args.includes("--serve")) {
     } else {
       try {
         unlinkSync(PID_FILE);
-      } catch {}
+      } catch {
+        // The pid file may already be gone.
+      }
       console.log("[bun-do] not running");
-      console.log(`[bun-do] version: ${pkg.version}`);
+      console.log(`[bun-do] version: ${version}`);
       console.log(`[bun-do] ${url}`);
       console.log(`[bun-do] data: ${DATA_DIR}`);
       console.log(`[bun-do] log: ${LOG_FILE}`);
@@ -428,7 +446,9 @@ if (args.includes("--serve")) {
             else if ("projects" in parsed && Array.isArray(parsed.projects))
               entries = parsed.projects.length;
           }
-        } catch {}
+        } catch {
+          // Unreadable backup files count as zero entries.
+        }
         const m = f.match(BACKUP_FILENAME_RE);
         const kind = m ? m[1] : "tasks";
         console.log(
@@ -578,7 +598,9 @@ if (args.includes("--serve")) {
       for (const f of backupFiles.slice(keep)) {
         try {
           unlinkSync(join(BACKUPS_DIR, f));
-        } catch {}
+        } catch {
+          // Keep going when a leftover backup cannot be removed.
+        }
       }
     }
 

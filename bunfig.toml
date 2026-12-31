@@ -1,0 +1,17 @@
+# Format TypeScript only. Leave Markdown, YAML, JSON, HTML and vendored scripts unchanged.
+[fmt]
+ignorePatterns = [
+  "**/*.min.js",
+  "**/*.md",
+  "**/*.yml",
+  "**/*.yaml",
+  "**/*.json",
+  "**/*.html",
+  "**/*.css",
+  "**/*.toml",
+  "**/*.txt",
+]
+
+[lint]
+typeAware = true
+ignorePatterns = ["**/*.min.js"]

@@ -111,7 +111,9 @@ export async function api(
   let parsed: unknown = text;
   try {
     parsed = JSON.parse(text);
-  } catch {}
+  } catch {
+    // Non-JSON bodies stay as the raw text.
+  }
   return { status: res.status, body: parsed };
 }
 
@@ -129,6 +131,8 @@ export function freePort(): number {
     fetch: () => new Response(),
   });
   const port = probe.port;
-  probe.stop(true);
+  void probe.stop(true);
+  if (port === undefined)
+    throw new Error("the probe server did not bind a port");
   return port;
 }
